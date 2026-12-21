@@ -1,6 +1,6 @@
 {
-  "name": "Rx",
-  "short_name": "Rx",
+  "name": "Prescription tracker",
+  "short_name": "Rx tracker",
   "description": "Private refill, renewal and restock reminders. Data stays on this device.",
   "start_url": "./",
   "scope": "./",
