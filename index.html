@@ -298,9 +298,11 @@ html.locked body>*:not(#lock):not(script):not(style){visibility:hidden}
 #dir h2{font-size:clamp(26px,3vw,34px);margin-bottom:6px}
 #dir h3{font-size:20px;margin-bottom:8px}
 .drow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.drow.ph{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) auto auto}
+.drow select{width:auto;min-height:40px;background:var(--bg)}
 .drow .n{font-size:13px;color:var(--mute);white-space:nowrap}
 .drow input{min-height:40px;background:var(--bg)}
-@media(max-width:760px){#dir .wrap{grid-template-columns:minmax(0,1fr)}.drow{grid-template-columns:minmax(0,1fr) auto}.drow input[data-k=link]{grid-column:1/-1}}
+@media(max-width:760px){#dir .wrap{grid-template-columns:minmax(0,1fr)}.drow{grid-template-columns:minmax(0,1fr) auto}.drow input[data-k=link]{grid-column:1/-1}.drow.ph{grid-template-columns:minmax(0,1fr) auto auto}}
 </style>
 <dialog id="dlg" aria-labelledby="dlgTitle">
   <form id="frm" method="dialog" novalidate>
@@ -322,6 +324,7 @@ html.locked body>*:not(#lock):not(script):not(style){visibility:hidden}
       <label for="f-link" id="l-link">Renewal link (optional)<input id="f-link" type="text" inputmode="url" autocomplete="off" placeholder="Patient portal or request page"></label>
       <label for="f-pharmacy"><span id="t-pharmacy">Pharmacy (optional)</span><input id="f-pharmacy" autocomplete="off" placeholder="Nickname is fine" list="dl-ph"></label>
       <label for="f-plink"><span id="t-plink">Pharmacy link (optional)</span><input id="f-plink" type="text" inputmode="url" autocomplete="off" placeholder="Where you order refills"></label>
+      <label for="f-how" id="l-how">How you get it<select id="f-how"><option value="pickup">Pick up in person</option><option value="mail">Mail order</option></select></label>
       <label for="f-alias">Calendar nickname (optional)<input id="f-alias" autocomplete="off" placeholder="e.g. Morning pill"></label>
       <label for="f-notes"><span id="t-notes">Prescribing doctor (optional)</span><input id="f-notes" autocomplete="off" list="dl-doc"></label>
       <label for="f-status">Status<select id="f-status"><option value="active">Active</option><option value="hold">On hold</option><option value="archived">Archived</option></select></label>
@@ -420,7 +423,7 @@ S.set=Object.assign({lead:7,renewLead:14,hideNames:true},S.set||{});
 S.set.filter=Object.assign({q:'',st:'all',kind:'all',doc:''},S.set.filter||{});
 // one shared link per doctor and per pharmacy; older cards kept their own copies
 function migrate(){
-  S.dir=Object.assign({doc:{},ph:{}},S.dir||{});S.dir.doc=S.dir.doc||{};S.dir.ph=S.dir.ph||{};
+  S.dir=Object.assign({doc:{},ph:{}},S.dir||{});S.dir.doc=S.dir.doc||{};S.dir.ph=S.dir.ph||{};S.dir.mode=S.dir.mode||{};
   for(const r of S.rxs){
     if(r.notes){if(r.link&&!S.dir.doc[r.notes])S.dir.doc[r.notes]=r.link;if(!(r.notes in S.dir.doc))S.dir.doc[r.notes]=''}
     if(r.pharmacy){if(r.plink&&!S.dir.ph[r.pharmacy])S.dir.ph[r.pharmacy]=r.plink;if(!(r.pharmacy in S.dir.ph))S.dir.ph[r.pharmacy]=''}
@@ -430,6 +433,10 @@ function migrate(){
 migrate();
 const docLink=r=>(r.notes&&S.dir.doc[r.notes])||'';
 const phLink=r=>(r.pharmacy&&S.dir.ph[r.pharmacy])||'';
+// how a pharmacy hands it over: picked up in person, or sent by mail
+const MAILY=/express ?scripts|optum|caremark|mail|amazon|cost ?plus|alto|capsule|humana|walgreens ?specialty|accredo/i;
+const phMode=n=>n?(S.dir.mode[n]||(MAILY.test(n)?'mail':'pickup')):'pickup';
+const isMail=r=>isSupp(r)||phMode(r.pharmacy)==='mail';
 // each card keeps a short history of what happened to it
 function logIt(r,t,x){r.log=r.log||[];r.log.push({d:ymd(today()),t,...(x||{})});if(r.log.length>200)r.log=r.log.slice(-200)}
 // second copy in IndexedDB, so clearing one store doesn't lose the list
@@ -549,7 +556,7 @@ function calc(r){
   return{supply,first,runOut,left,exp,ev,nextEv,status,pd,pills,earliest};
 }
 const label=r=>{if(!S.set.hideNames)return `${r.name}${r.strength?' '+r.strength:''}`;if(r.alias)return r.alias;const same=S.rxs.filter(x=>isSupp(x)===isSupp(r));return `${isSupp(r)?'Supplement':'Rx'} ${same.indexOf(r)+1}`};
-const word=e=>({refill:'Refill',renew:e.newRx?'New Rx for':'Renew',swap:'Replace',buy:'Buy more',pickup:'Pick up',chkrenew:'Check renewal'})[e.type]||'Refill';
+const word=(e,r)=>({refill:'Refill',renew:e.newRx?'New Rx for':'Renew',swap:'Replace',buy:'Buy more',pickup:r&&isMail(r)?'Watch for':'Pick up',chkrenew:'Check renewal'})[e.type]||'Refill';
 
 const openMemos=new Set();
 const money=v=>'$'+(+v).toFixed(2);
@@ -580,7 +587,7 @@ const cntFact=(r,c)=>r.freq==='swap'?'':`<div><dt>Count left</dt><dd>${c.pills!=
 // the main step changes as a refill moves from due, to requested, to in hand
 function btns(r,c){
   const s=isSupp(r),sw=r.freq==='swap',rq=r.req,B=(a,t,cl)=>`<button type="button"${cl?` class="${cl}"`:''} data-a="${a}">${t}</button>`;
-  const got=s?'It arrived':'Picked up',ask=s?'I ordered it':'I requested it';
+  const m=isMail(r),got=m?'It arrived':'Picked up',ask=s?'I ordered it':'I requested it';
   let h='';
   if(sw)h+=B('swap','Put in a new one','pri');
   if(rq&&rq.type==='renew')h+=B('approved',r.newRx?'New Rx approved':'Renewal approved',sw?'':'pri');
@@ -597,14 +604,14 @@ function card(r){
   const t=today(),c=calc(r),s=isSupp(r);
   const rq=r.req,rr=rq&&rq.type==='renew';
   const ns=curStep(r,t).n,nx=ns?`Changes to ${howOften({...r,dose:ns.dose,times:ns.times})} from ${fmt(parse(ns.from))}`:'';
-  const chip=rq?(c.status==='late'?['late',rr?(r.newRx?'No new Rx yet':'Still not renewed'):s?'Not here yet':'Not picked up yet']:['req',rr?(r.newRx?'New Rx asked':'Renewal asked'):s?'Ordered':'Requested']):c.status==='late'?['late',s?'Restock now':'Act now']:c.status==='soon'?['soon',s?'Running low':'Due soon']:c.runOut||c.exp?['ok','On track']:['na','As needed'];
+  const chip=rq?(c.status==='late'?['late',rr?(r.newRx?'No new Rx yet':'Still not renewed'):isMail(r)?'Not here yet':'Not picked up yet']:['req',rr?(r.newRx?'New Rx asked':'Renewal asked'):s?'Ordered':isMail(r)?'En route':'Waiting for pickup']):c.status==='late'?['late',s?'Restock now':'Act now']:c.status==='soon'?['soon',s?'Running low':'Due soon']:c.runOut||c.exp?['ok','On track']:['na','As needed'];
   const pct=c.supply&&c.left!=null?Math.max(0,Math.min(100,c.left/Math.max(c.supply,c.first||0)*100)):null;
   const e=c.nextEv;
   let act='No upcoming dates';
-  if(e)act=`${e.type==='renew'&&r.newRx?'New Rx due':word(e)} <em>${esc(rel(diff(e.date,t)))}</em>`;
+  if(e)act=`${e.type==='renew'&&r.newRx?'New Rx due':word(e,r)} <em>${esc(rel(diff(e.date,t)))}</em>`;
   if(c.exp&&c.exp<t)act='Rx <em>expired</em>, renew it';
   if(rq)act=`${rr?(r.newRx?'New Rx requested':'Renewal requested'):s?'Ordered':'Refill requested'} <em>${esc(fmt(parse(rq.on)))}</em>`;
-  const wait=rq?(rr?'Waiting for approval':s?'Waiting for it to arrive':'Waiting to pick up'):'';
+  const wait=rq?(rr?'Waiting for approval':isMail(r)?(s?'Waiting for it to arrive':'On its way by mail'):'Waiting to be picked up'):'';
   const sub=rq?`${wait}${c.left!=null?` \u00b7 ${days(Math.max(0,c.left))} left`:''}`:c.exp&&c.exp<t?`Expired ${esc(fmt(c.exp))}`:pct!=null?(c.left>0?`${days(c.left)} left · ${c.earliest&&e&&e.type==='refill'?`earliest fill ${esc(fmt(c.earliest))}`:`runs out ${esc(fmt(c.runOut))}`}`:`Ran out ${esc(fmt(c.runOut))}`):e?`By ${esc(fmt(e.date))}`:'Taken as needed';
   const C=2*Math.PI*24,p=pct==null?0:pct,col=c.status==='late'?'var(--rose)':c.status==='soon'?'var(--peach)':'var(--lav)';
   const ring=`<svg class="ring" width="58" height="58" viewBox="0 0 58 58" role="img" aria-label="${pct==null?'No daily supply tracked':Math.round(p)+'% of supply left'}"><circle cx="29" cy="29" r="24" fill="none" stroke="var(--line)" stroke-width="7"/>${pct!=null?`<circle cx="29" cy="29" r="24" fill="none" stroke="${col}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(C*p/100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 29 29)"/>`:`<circle cx="29" cy="29" r="5" fill="${col}"/>`}</svg>`;
@@ -658,10 +665,10 @@ function render(){
   all.sort((a,b)=>a.e.date-b.e.date);
   const fut=all.filter(x=>diff(x.e.date,t)>=-30);
   const n=fut[0];
-  if(n){const d=diff(n.e.date,t);$('nextTitle').innerHTML=`${esc(word(n.e))} ${esc(n.r.name)} <span>${esc(rel(d))}</span>`;$('nextSub').textContent=n.e.type==='swap'||n.e.type==='chkrenew'?fmt(n.e.date):n.e.type==='pickup'?`${fmt(n.e.date)}, requested ${fmt(parse(n.r.req.on))}`:`${fmt(n.e.date)}, before ${n.e.type==='renew'?'':'it runs out '}${fmt(n.e.out)}`}
+  if(n){const d=diff(n.e.date,t);$('nextTitle').innerHTML=`${esc(word(n.e,n.r))} ${esc(n.r.name)} <span>${esc(rel(d))}</span>`;$('nextSub').textContent=n.e.type==='swap'||n.e.type==='chkrenew'?fmt(n.e.date):n.e.type==='pickup'?`${fmt(n.e.date)}, requested ${fmt(parse(n.r.req.on))}`:`${fmt(n.e.date)}, before ${n.e.type==='renew'?'':'it runs out '}${fmt(n.e.out)}`}
   else{$('nextTitle').textContent='Nothing due';$('nextSub').textContent='Add a prescription or supplement to see its dates.'}
   if(typeof renderDir==='function'&&$('dirDoc'))try{renderDir()}catch(e){}
-  $('up').innerHTML=fut.slice(0,8).map(x=>`<li><span>${esc(word(x.e))} ${esc(x.r.name)}</span><b>${esc(fmt(x.e.date))}</b></li>`).join('')||'<li><span class="small">No dates yet</span></li>';
+  $('up').innerHTML=fut.slice(0,8).map(x=>`<li><span>${esc(word(x.e,x.r))} ${esc(x.r.name)}</span><b>${esc(fmt(x.e.date))}</b></li>`).join('')||'<li><span class="small">No dates yet</span></li>';
 }
 function renderStore(){const n=S.rxs.length;$('storeNote').textContent=storeOK?`${n} item${n===1?'':'s'} saved in this browser.`:'This browser is blocking storage here, so changes last only until you close the page. Download a backup to keep them.'}
 
@@ -696,13 +703,13 @@ $('planRows').addEventListener('click',e=>{const b=e.target.closest('[data-prm]'
 $('planRows').addEventListener('input',showCalc);
 function fillLists(){$('dl-doc').innerHTML=Object.keys(S.dir.doc).sort().map(n=>`<option value="${esc(n)}"></option>`).join('');$('dl-ph').innerHTML=Object.keys(S.dir.ph).sort().map(n=>`<option value="${esc(n)}"></option>`).join('')}
 $('f-notes').addEventListener('change',()=>{const n=$('f-notes').value.trim();if(n in S.dir.doc)$('f-link').value=S.dir.doc[n]});
-$('f-pharmacy').addEventListener('change',()=>{const n=$('f-pharmacy').value.trim();if(n in S.dir.ph)$('f-plink').value=S.dir.ph[n]});
+$('f-pharmacy').addEventListener('change',()=>{const n=$('f-pharmacy').value.trim();if(n in S.dir.ph)$('f-plink').value=S.dir.ph[n];$('f-how').value=phMode(n)});
 $('f-newrx').addEventListener('change',showN);
 function openForm(r,kind){
   kind=r?(r.kind||'rx'):kind;const s=kind==='supp';
   $('dlgTitle').textContent=(r?'Edit ':'Add ')+(s?'supplement':'prescription');
   $('f-id').value=r?r.id:'';$('f-kind').value=kind;
-  $('l-refills').hidden=s;$('l-expires').hidden=s;$('l-link').hidden=s;$('l-newrx').hidden=s;$('l-early').hidden=s;
+  $('l-refills').hidden=s;$('l-expires').hidden=s;$('l-link').hidden=s;$('l-newrx').hidden=s;$('l-early').hidden=s;$('l-how').hidden=s;$('f-how').value=phMode(r&&r.pharmacy);
   $('t-pharmacy').textContent=s?'Where you buy it (optional)':'Pharmacy (optional)';
   $('t-plink').textContent=s?'Store link (optional)':'Pharmacy link (optional)';$('f-plink').placeholder=s?'Where you reorder it':'Where you order refills';
   $('t-last').textContent=s?'Last bought':'Last filled';
@@ -739,7 +746,7 @@ function saveForm(){
   const pl=readPlan();if(pl.length&&r.freq!=='swap'&&r.freq!=='prn')r.plan=pl;
   // shared links live with the doctor or pharmacy name
   if(r.notes&&!s)S.dir.doc[r.notes]=cleanLink($('f-link').value);else if(r.notes&&!(r.notes in S.dir.doc))S.dir.doc[r.notes]='';
-  if(r.pharmacy)S.dir.ph[r.pharmacy]=cleanLink($('f-plink').value);
+  if(r.pharmacy){S.dir.ph[r.pharmacy]=cleanLink($('f-plink').value);if(!s)S.dir.mode[r.pharmacy]=$('f-how').value}
   r.perDay=perDayOf(r);
   const i=S.rxs.findIndex(x=>x.id===r.id);
   // keep a recent count unless the fill date or quantity changed
@@ -836,7 +843,7 @@ function ics(){
     if(e.date<t)e.date=t;
     const d=e.date,dn=add(d,1),D=x=>`${x.getFullYear()}${pad(x.getMonth()+1)}${pad(x.getDate())}`;
     const name=label(r);
-    const sum=e.type==='refill'?`Refill: ${name}`:e.type==='renew'?`${r.newRx?'New Rx':'Renew Rx'}: ${name}`:e.type==='swap'?`Replace: ${name}`:e.type==='pickup'?`${isSupp(r)?'Check delivery':'Pick up'}: ${name}`:e.type==='chkrenew'?`Check renewal: ${name}`:`Buy more: ${name}`;
+    const sum=e.type==='refill'?`Refill: ${name}`:e.type==='renew'?`${r.newRx?'New Rx':'Renew Rx'}: ${name}`:e.type==='swap'?`Replace: ${name}`:e.type==='pickup'?`${isMail(r)?'Check delivery':'Pick up'}: ${name}`:e.type==='chkrenew'?`Check renewal: ${name}`:`Buy more: ${name}`;
     const order=phLink(r)?`\nOrder it here: ${phLink(r)}`:'';
     const desc=e.type==='refill'?`Order refill before supply runs out (${fmt(e.out)}).${e.earliest?` The pharmacy can fill it from ${fmt(e.earliest)}.`:''}${order}`:e.type==='renew'?`Ask ${r.notes||'your prescriber'} ${r.newRx?'for a new prescription':'to renew'} before ${fmt(e.out)}.${docLink(r)?`\nRequest it here: ${docLink(r)}`:''}`:e.type==='swap'?'Time to put in a new one.':e.type==='pickup'?`Requested ${fmt(parse(r.req.on))}. Make sure you have it before ${fmt(e.out)}.${order}`:e.type==='chkrenew'?`Renewal requested ${fmt(parse(r.req.on))}. Check it was approved.${docLink(r)?`\nRequest it here: ${docLink(r)}`:''}`:`Restock before it runs out (${fmt(e.out)}).${order}`;
     L.push('BEGIN:VEVENT',`UID:${r.id}-${e.type}-${e.k??0}@rx-tracker`,`DTSTAMP:${stamp}`,`DTSTART;VALUE=DATE:${D(d)}`,`DTEND;VALUE=DATE:${D(dn)}`,`SUMMARY:${fold(sum)}`,`DESCRIPTION:${fold(desc)}`,...(e.type==='renew'&&docLink(r)?[`URL:${docLink(r)}`]:(e.type==='refill'||e.type==='buy')&&phLink(r)?[`URL:${phLink(r)}`]:[]),'TRANSP:TRANSPARENT','BEGIN:VALARM','ACTION:DISPLAY',`DESCRIPTION:${fold(sum)}`,'TRIGGER:PT9H','END:VALARM','END:VEVENT');
@@ -862,18 +869,19 @@ $('wipeBtn').onclick=()=>{const before=snap();S={rxs:[],set:S.set,dir:{doc:{},ph
 
 // ---------- doctors & pharmacies ----------
 function renderDir(){
-  const row=(k,n,l)=>{const used=S.rxs.filter(r=>k==='doc'?r.notes===n:r.pharmacy===n).length;return `<div class="drow" data-k="${k}" data-n="${esc(n)}"><input data-k="name" value="${esc(n)}" aria-label="Name"><input data-k="link" value="${esc(l)}" placeholder="Link (optional)" inputmode="url" aria-label="Link for ${esc(n)}">${used?`<span class="n">${used} item${used>1?'s':''}</span>`:'<button type="button" class="ghost" data-k="rm">Remove</button>'}</div>`};
+  const row=(k,n,l)=>{const used=S.rxs.filter(r=>k==='doc'?r.notes===n:r.pharmacy===n).length;return `<div class="drow${k==='ph'?' ph':''}" data-k="${k}" data-n="${esc(n)}"><input data-k="name" value="${esc(n)}" aria-label="Name"><input data-k="link" value="${esc(l)}" placeholder="Link (optional)" inputmode="url" aria-label="Link for ${esc(n)}">${k==='ph'?`<select data-k="mode" aria-label="How ${esc(n)} hands it over"><option value="pickup"${phMode(n)==='pickup'?' selected':''}>Pick up</option><option value="mail"${phMode(n)==='mail'?' selected':''}>Mail order</option></select>`:''}${used?`<span class="n">${used} item${used>1?'s':''}</span>`:'<button type="button" class="ghost" data-k="rm">Remove</button>'}</div>`};
   const list=(k,el,empty)=>{const e=Object.entries(S.dir[k]).sort((a,b)=>a[0].localeCompare(b[0]));$(el).innerHTML=e.length?e.map(([n,l])=>row(k,n,l)).join(''):`<p class="small">${empty}</p>`};
   list('doc','dirDoc','Doctors appear here once a card names one.');list('ph','dirPh','Pharmacies and stores appear here once a card names one.');
 }
 $('dir').addEventListener('change',e=>{const rw=e.target.closest('.drow');if(!rw)return;const k=rw.dataset.k,old=rw.dataset.n,before=snap();
+  if(e.target.dataset.k==='mode'){S.dir.mode[old]=e.target.value;save();render();renderDir();toast(e.target.value==='mail'?`${old}: mail order`:`${old}: pick up`,before);return}
   if(e.target.dataset.k==='link'){S.dir[k][old]=cleanLink(e.target.value);save();render();renderDir();toast('Link saved',before);return}
   const nw=e.target.value.trim();if(!nw||nw===old){e.target.value=old;return}
-  const merge=nw in S.dir[k];const link=S.dir[k][nw]||S.dir[k][old]||'';delete S.dir[k][old];S.dir[k][nw]=link;
+  const merge=nw in S.dir[k];const link=S.dir[k][nw]||S.dir[k][old]||'';delete S.dir[k][old];S.dir[k][nw]=link;if(k==='ph'){const md=merge?phMode(nw):phMode(old);delete S.dir.mode[old];S.dir.mode[nw]=md}
   for(const r of S.rxs){if(k==='doc'&&r.notes===old)r.notes=nw;if(k==='ph'&&r.pharmacy===old)r.pharmacy=nw}
   if(S.set.filter.doc===old)S.set.filter.doc=nw;
   save();render();renderDir();toast(merge?`Merged into ${nw}`:`Renamed to ${nw}`,before)});
-$('dir').addEventListener('click',e=>{const b=e.target.closest('[data-k=rm]');if(!b)return;const rw=b.closest('.drow');const before=snap();delete S.dir[rw.dataset.k][rw.dataset.n];save();renderDir();toast('Removed',before)});
+$('dir').addEventListener('click',e=>{const b=e.target.closest('[data-k=rm]');if(!b)return;const rw=b.closest('.drow');const before=snap();delete S.dir[rw.dataset.k][rw.dataset.n];if(rw.dataset.k==='ph')delete S.dir.mode[rw.dataset.n];save();renderDir();toast('Removed',before)});
 
 // ---------- printable list ----------
 function buildSheet(){
