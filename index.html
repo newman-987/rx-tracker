@@ -561,18 +561,24 @@ function saveForm(){
   // keep a recent count unless the fill date or quantity changed
   const old=i>=0?S.rxs[i]:null;
   if(old&&old.count!=null&&old.last===r.last&&old.qty===r.qty){r.count=old.count;r.countDate=old.countDate}
+  // dose changed without a new fill: lock in what's left at the old dose, so the new dose only counts from today
+  let doseNote='';
+  if(old&&isOn(old)&&old.last===r.last&&old.qty===r.qty&&r.freq!=='swap'){
+    const op=perDayOf(old),np=r.perDay,oc=calc(old);
+    if(op>0&&np>0&&Math.abs(op-np)>1e-9&&oc.runOut){r.count=Math.max(0,n2(oc.left*op));r.countDate=ymd(today());doseNote=`Dose changed: ${r.count} left as of today. Use Count left if that's off.`}
+  }
   // status: keep pause details, and freeze or restart the count when it changes
   const want=$('f-status').value;
   if(old){r.status=old.status||'active';if(old.pausedOn)r.pausedOn=old.pausedOn}
   setStatus(r,want);
   if(r.status==='active')delete r.status;
   if(i>=0)S.rxs[i]=r;else S.rxs.push(r);
-  save();render();$('dlg').close();toast(i>=0?'Saved':'Added');
+  save();render();$('dlg').close();toast(doseNote||(i>=0?'Saved':'Added'));
 }
 
 // card actions + undo
 let undo=null,tt;
-function toast(msg,u){undo=u||null;$('toastMsg').textContent=msg;$('toastUndo').hidden=!u;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,6000)}
+function toast(msg,u){undo=u||null;$('toastMsg').textContent=msg;$('toastUndo').hidden=!u;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,msg.length>40?10000:6000)}
 $('toastUndo').onclick=()=>{if(undo){S=undo;save();render();$('toast').hidden=true}};
 const snap=()=>JSON.parse(JSON.stringify(S));
 document.querySelector('main').addEventListener('toggle',e=>{const d=e.target;if(d.classList?.contains('memo')){d.open?openMemos.add(d.dataset.id):openMemos.delete(d.dataset.id)}},true);
