@@ -1,0 +1,13 @@
+{
+  "name": "Prescription tracker",
+  "short_name": "Rx tracker",
+  "description": "Private refill, renewal and restock reminders. Data stays on this device.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1d1626",
+  "theme_color": "#160f1d",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

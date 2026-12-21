@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prescription tracker</title>
+<meta name="claude:search" content="A private prescription and supplement tracker that keeps a list of medications and supplements in the browser only, with no account or server. It can be searched and filtered by status, type and doctor. It has a calm dark plum look with serif headings, and each prescription shows as a soft card with a ring for days of supply left, the next refill date, refills remaining and when it needs renewing. Reminders can be exported as a calendar file, and data can be backed up or erased. Also known as a medication refill reminder or Rx log.">
+<meta name="theme-color" content="#160f1d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap">
+<style>
+/* Night stand tokens: one dark palette in every theme */
+:root{color-scheme:dark;--bg:#1d1626;--deep:#160f1d;--card:#2b2236;--line:#3d3149;--ink:#efe8f7;--mute:#b9abc9;--lav:#c9b6ff;--peach:#ffb38a;--rose:#ff8a9b;--onlav:#1d1626;--r:18px;--rs:12px}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "DM Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"DM Serif Display",Georgia,serif;font-weight:400;line-height:1.05;margin:0}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+button,.btn{font:500 16px/1 "DM Sans",system-ui,sans-serif;min-height:44px;padding:0 18px;border-radius:var(--rs);border:0;background:var(--line);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px;text-decoration:none}
+button:hover,.btn:hover{background:#4a3d58}
+button.pri{background:var(--lav);color:var(--onlav)}
+button.pri:hover{background:#d8caff}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,label.btn:focus-within{outline:2px solid var(--peach);outline-offset:2px}
+input,select,textarea{font:16px "DM Sans",system-ui,sans-serif;width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:var(--rs);background:var(--deep);color:var(--ink)}
+input::placeholder{color:#7d6f8d}
+label{font-weight:500;font-size:14px;color:var(--mute);display:grid;gap:6px}
+.small{font-size:14px;color:var(--mute)}
+.small a,.rx a{color:var(--lav);text-underline-offset:3px}
+.links{display:flex;flex-wrap:wrap;gap:6px 18px}
+.memo{border-top:1px solid var(--line);padding-top:10px}
+.memo summary{cursor:pointer;color:var(--mute);font-size:14px;font-weight:500;list-style:none;display:flex;align-items:center;gap:8px;min-height:32px}
+.memo summary::-webkit-details-marker{display:none}
+.memo summary::before{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+.memo[open] summary::before{transform:rotate(45deg)}
+.memo summary:hover{color:var(--ink)}
+.memo p{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+textarea{resize:vertical;line-height:1.5}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--deep)}
+header .wrap{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px;align-items:end}
+header h1{font-size:clamp(38px,5.5vw,56px)}
+header p{margin:10px 0 0;max-width:60ch;color:var(--mute)}
+.moon{display:block;margin-bottom:14px}
+.hrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:16px}
+.hb{min-height:34px;font-size:14px;background:var(--card);color:var(--lav);border-radius:999px}
+.lock{display:inline-flex;gap:8px;align-items:center;color:var(--lav);background:var(--card);border-radius:999px;padding:6px 14px;font-size:14px}
+.next{background:var(--card);border-radius:var(--r);padding:20px 22px}
+.next b{display:block;font-family:"DM Serif Display",Georgia,serif;font-weight:400;font-size:clamp(26px,3vw,34px);line-height:1.1;margin-top:4px}
+.next b span{color:var(--peach)}
+@media(max-width:760px){header .wrap{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="band">
+  <div class="wrap">
+    <div>
+      <svg class="moon" width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><path d="M27 4a16 16 0 1 0 9 26A14 14 0 0 1 27 4z" fill="var(--peach)"/></svg>
+      <h1>My prescriptions &amp; supplements</h1>
+      <p>Refill, renewal and restock dates, worked out from what's on the bottle.</p>
+      <div class="hrow"><span class="lock"><svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><rect x="1" y="7" width="12" height="8" rx="2" fill="currentColor"/><path d="M4 7V5a3 3 0 0 1 6 0v2" stroke="currentColor" stroke-width="2" fill="none"/></svg>Stored only in this browser. No account, no server.</span>
+      <button type="button" id="hdrBackup" class="hb">Download backup</button></div>
+    </div>
+    <div class="next" id="next" aria-live="polite"><span class="small">Next up</span><b id="nextTitle"></b><span class="small" id="nextSub"></span></div>
+  </div>
+</header>
+
+<style>
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:18px}
+.bar h2{font-size:clamp(26px,3vw,34px)}
+.bar div{display:flex;flex-wrap:wrap;gap:10px}
+.sec:not([hidden])~.sec:not([hidden]){margin-top:clamp(36px,5vw,64px)}
+.nudge{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;background:var(--card);border-left:0;border-radius:var(--rs);padding:12px 12px 12px 18px;margin-bottom:16px;color:var(--peach)}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:clamp(24px,3vw,36px);position:sticky;top:0;z-index:2;background:var(--bg);padding-block:12px}
+.tools #q{flex:1 1 240px;width:auto}
+.tools select{width:auto;flex:0 1 auto}
+.seg{display:flex;flex-wrap:wrap;gap:4px;background:var(--deep);border-radius:var(--rs);padding:4px}
+.seg button{min-height:38px;padding:0 12px;font-size:15px;background:transparent;color:var(--mute)}
+.seg button:hover{background:var(--line);color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--ink)}
+.seg button span{color:var(--mute);font-weight:400;font-size:13px}
+.seg button[data-st=late] span{color:var(--rose)}.seg button[data-st=soon] span{color:var(--peach)}
+button.ghost{background:transparent;color:var(--mute)}button.ghost:hover{background:var(--line);color:var(--ink)}
+.bar p{margin:4px 0 0;color:var(--mute);font-size:15px}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:18px}
+.rx{background:var(--card);border-radius:var(--r);display:flex;flex-direction:column;padding:20px 20px 18px;gap:16px}
+.rx .top{display:flex;justify-content:space-between;gap:12px}
+.rx h3{font-size:30px}
+.rx .str{color:var(--mute);margin-top:4px}
+.chip{flex:none;align-self:start;font-weight:500;font-size:13px;border-radius:999px;padding:4px 12px;background:var(--line);color:var(--mute)}
+.chip.ok{color:var(--lav)}
+.chip.soon{background:var(--peach);color:var(--onlav)}
+.chip.late{background:var(--rose);color:var(--onlav)}
+.sup{display:flex;gap:14px;align-items:center;background:var(--deep);border-radius:var(--rs);padding:12px 14px}
+.ring{flex:none}
+.sup .act{font-size:16px}
+.sup .small{margin-top:2px}
+.act em{font-style:normal;color:var(--peach)}
+.act.late em{color:var(--rose)}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
+.facts dt{font-size:13px;color:var(--mute)}
+.facts dd{margin:0;font-weight:500;font-size:17px}
+.rx .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}
+.rx .btns button{padding:0 14px;font-size:15px}
+.rx .btns button.ghost{background:transparent;color:var(--mute)}
+.rx .btns button.ghost:hover{background:var(--line);color:var(--ink)}
+.empty{background:var(--card);border-radius:var(--r);padding:36px;text-align:center;color:var(--mute)}
+.empty h3{color:var(--ink);margin-bottom:6px}
+</style>
+<main class="band">
+  <div class="wrap">
+    <div class="nudge" id="nudge" hidden role="status"><span id="nudgeMsg"></span><button type="button" class="pri" id="nudgeBtn">Download backup</button></div>
+    <div class="tools" role="search">
+      <input id="q" type="search" placeholder="Search name, doctor, pharmacy, notes" aria-label="Search" autocomplete="off">
+      <div class="seg" role="group" aria-label="Status" id="stSeg">
+        <button type="button" data-st="all" aria-pressed="true">All <span></span></button>
+        <button type="button" data-st="late" aria-pressed="false">Act now <span></span></button>
+        <button type="button" data-st="soon" aria-pressed="false">Due soon <span></span></button>
+        <button type="button" data-st="ok" aria-pressed="false">On track <span></span></button>
+      </div>
+      <select id="fKind" aria-label="Type"><option value="all">All types</option><option value="rx">Prescriptions</option><option value="supp">Supplements</option></select>
+      <select id="fDoc" aria-label="Doctor"></select>
+      <button type="button" class="ghost" id="clrF" hidden>Clear filters</button>
+    </div>
+    <section class="sec" id="secRx" aria-labelledby="hRx">
+      <div class="bar"><div><h2 id="hRx">Prescriptions</h2><p>Refills from the pharmacy, renewals from your prescriber.</p></div><button class="pri" id="addBtn" type="button">Add prescription</button></div>
+      <div class="list" id="list"></div>
+    </section>
+    <section class="sec" id="secSupp" aria-labelledby="hSupp">
+      <div class="bar"><div><h2 id="hSupp">Supplements</h2><p>Buy more before you run out. No prescription needed.</p></div><button class="pri" id="addSupp" type="button">Add supplement</button></div>
+      <div class="list" id="slist"></div>
+    </section>
+  </div>
+</main>
+
+<style>
+#rem{background:var(--card)}
+#rem input{background:var(--bg)}
+#priv{background:var(--deep)}
+#up li{border-color:var(--line)!important}
+#up li b{color:var(--peach);font-weight:500}
+.chk input{accent-color:var(--lav)}
+#rem .wrap,#priv .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+#rem h2,#priv h2{font-size:clamp(26px,3vw,34px);margin-bottom:10px}
+.set{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
+.chk{display:flex;gap:10px;align-items:center;grid-column:1/-1;font-weight:600}
+.chk input{width:24px;height:24px;min-height:0}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+#up{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+#up li{display:flex;justify-content:space-between;gap:12px;border-bottom:2px solid var(--line);padding:6px 0}
+#up li b{flex:none}
+@media(max-width:760px){#rem .wrap,#priv .wrap{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="rem">
+  <div class="wrap">
+    <div>
+      <h2>Reminders</h2>
+      <p>Add every upcoming refill, renewal and restock date to the calendar you already use. Each event alerts you at 9 am that day. Your calendar does the reminding, so nothing here needs to stay open.</p>
+      <div class="set">
+        <label for="lead">Refill or restock this many days before running out<input id="lead" type="number" min="0" max="60" inputmode="numeric"></label>
+        <label for="renewLead">Ask for renewals this many days ahead<input id="renewLead" type="number" min="0" max="90" inputmode="numeric"></label>
+        <label class="chk" for="hideNames"><input id="hideNames" type="checkbox">Hide medication and supplement names in calendar events</label>
+      </div>
+      <p class="small">With names hidden, events use each item's calendar nickname, or "Rx 1", "Supplement 1" and so on. Re-download after changes. Most calendars update matching events, but some add duplicates.</p>
+      <div class="row"><button class="pri" type="button" id="icsBtn">Download calendar file (.ics)</button><button type="button" id="icsCopy">Copy calendar text</button></div>
+    </div>
+    <div>
+      <h3 style="font-size:20px;margin-bottom:8px">Coming up</h3>
+      <ul id="up"></ul>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="priv">
+  <div class="wrap">
+    <div>
+      <h2>What's kept, and where</h2>
+      <p>Only what you type into each item: its name, strength, quantity, how many a day and last fill or purchase date; for prescriptions, refills left and expiry date; and optional pharmacy or store, nickname, and the doctor who prescribed or recommended it. Your own name, birth date and insurance are never asked for. Everything sits in this browser's storage on this device, and nothing is sent anywhere.</p>
+      <p class="small">Browser storage can be wiped by clearing site data, and it doesn't sync between devices. Download a backup now and then.</p>
+    </div>
+    <div>
+      <h3 style="font-size:20px;margin-bottom:8px">Backup</h3>
+      <div class="row" style="margin-top:0">
+        <button type="button" id="expBtn">Download backup (.json)</button>
+        <label class="btn" for="impFile">Restore from backup<input id="impFile" type="file" accept=".json,application/json" hidden></label>
+        <button type="button" id="wipeBtn">Erase everything</button>
+      </div>
+      <p class="small" id="storeNote"></p>
+    </div>
+  </div>
+</section>
+
+<style>
+dialog{border:0;border-radius:var(--r);padding:0;background:var(--card);color:var(--ink);width:min(640px,calc(100vw - 24px));max-height:calc(100dvh - 24px)}
+dialog::backdrop{background:rgb(10 6 14/.7)}
+dialog form{padding:24px;display:grid;gap:16px}
+dialog h2{font-size:32px}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media(max-width:480px){.g2{grid-template-columns:minmax(0,1fr)}}
+.calc{background:var(--deep);border-radius:var(--rs);padding:12px 14px;color:var(--peach)}
+.foot{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}
+#toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--lav);color:var(--onlav);border-radius:999px;padding:8px 20px;min-height:52px;display:flex;justify-content:center;gap:12px;align-items:center;max-width:calc(100vw - 24px);font-weight:500;line-height:1.2;text-align:center}
+#toast button{min-height:36px;margin-right:-12px;background:var(--bg);color:var(--ink);border:0}
+#txtBox textarea{min-height:200px;font-size:13px;font-family:ui-monospace,monospace}
+</style>
+<dialog id="dlg" aria-labelledby="dlgTitle">
+  <form id="frm" method="dialog">
+    <h2 id="dlgTitle">Add prescription</h2>
+    <input type="hidden" id="f-id"><input type="hidden" id="f-kind">
+    <div class="g2">
+      <label for="f-name">Name<input id="f-name" required autocomplete="off" placeholder="As on the label"></label>
+      <label for="f-strength">Strength<input id="f-strength" autocomplete="off" placeholder="e.g. 10 mg"></label>
+      <label for="f-qty"><span id="t-qty">Quantity per fill</span><input id="f-qty" type="number" min="1" step="any" inputmode="decimal" required></label>
+      <label for="f-dose" id="l-dose">How many each time<input id="f-dose" type="number" min="0" step="any" inputmode="decimal" required><span class="small">2 if twice a day</span></label>
+      <label for="f-freq">How often<select id="f-freq"><option value="day">Every day</option><option value="alt">Every other day</option><option value="week">Some days a week</option><option value="every">Every few days</option><option value="swap">A device replaced every so many days</option><option value="prn">Only as needed</option></select></label>
+      <label for="f-n" id="l-n" hidden><span id="t-n">Days a week</span><input id="f-n" type="number" min="1" max="365" step="1" inputmode="numeric"></label>
+      <label for="f-last"><span id="t-last">Last filled</span><input id="f-last" type="date" required></label>
+      <label for="f-refills" id="l-refills">Refills left<input id="f-refills" type="number" min="0" step="1" inputmode="numeric"></label>
+      <label for="f-expires" id="l-expires">Rx expires (optional)<input id="f-expires" type="date"></label>
+      <label for="f-link" id="l-link">Renewal link (optional)<input id="f-link" type="text" inputmode="url" autocomplete="off" placeholder="Patient portal or request page"></label>
+      <label for="f-pharmacy"><span id="t-pharmacy">Pharmacy (optional)</span><input id="f-pharmacy" autocomplete="off" placeholder="Nickname is fine"></label>
+      <label for="f-plink"><span id="t-plink">Pharmacy link (optional)</span><input id="f-plink" type="text" inputmode="url" autocomplete="off" placeholder="Where you order refills"></label>
+      <label for="f-alias">Calendar nickname (optional)<input id="f-alias" autocomplete="off" placeholder="e.g. Morning pill"></label>
+      <label for="f-notes"><span id="t-notes">Prescribing doctor (optional)</span><input id="f-notes" autocomplete="off"></label>
+      <label for="f-memo" style="grid-column:1/-1">Notes (optional)<textarea id="f-memo" rows="3" placeholder="Anything you want to remember. Only shows when you open the card."></textarea></label>
+    </div>
+    <div class="calc" id="calc" aria-live="polite"></div>
+    <div class="foot"><button type="button" id="cancelBtn">Cancel</button><button class="pri" type="submit">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="txtBox" aria-labelledby="txtTitle">
+  <form method="dialog">
+    <h2 id="txtTitle">Calendar text</h2>
+    <p class="small">Save this as a file ending in .ics, then open it with your calendar app.</p>
+    <textarea id="txtArea" readonly></textarea>
+    <div class="foot"><button type="button" id="txtCopy">Copy</button><button class="pri">Done</button></div>
+  </form>
+</dialog>
+
+<dialog id="cntDlg" aria-labelledby="cntTitle">
+  <form id="cntFrm" method="dialog">
+    <h2 id="cntTitle">How many are left?</h2>
+    <p class="small" id="cntSub">Count what's in the bottle now. Skipped or extra doses are then taken into account.</p>
+    <label for="f-count">Left today<input id="f-count" type="number" min="0" step="any" inputmode="decimal" required></label>
+    <div class="calc" id="cntCalc" aria-live="polite"></div>
+    <div class="foot"><button type="button" id="cntCancel">Cancel</button><button class="pri" type="submit">Update</button></div>
+  </form>
+</dialog>
+
+<div id="toast" hidden role="status"><span id="toastMsg"></span><button type="button" id="toastUndo">Undo</button></div>
+
+<script>
+{
+const KEY='rx-tracker-v1';
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parse=s=>{if(!s)return null;const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const today=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate())};
+const add=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+const diff=(a,b)=>Math.round((a-b)/864e5);
+const fmt=d=>d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:d.getFullYear()!==today().getFullYear()?'numeric':undefined});
+const rel=n=>n===0?'today':n===1?'tomorrow':n===-1?'yesterday':n<0?`${-n} days ago`:`in ${n} days`;
+const uid=()=>Math.random().toString(36).slice(2,10);
+
+let storeOK=true;
+let mainMissing=false;
+function load(){try{const r=localStorage.getItem(KEY);mainMissing=r===null;return r?JSON.parse(r):null}catch(e){storeOK=false;mainMissing=true;return null}}
+let S=load()||{rxs:[],set:{}};
+S.rxs=(S.rxs||[]).filter(r=>!r.sample);
+S.set=Object.assign({lead:7,renewLead:14,hideNames:true},S.set||{});
+S.set.filter=Object.assign({q:'',st:'all',kind:'all',doc:''},S.set.filter||{});
+// second copy in IndexedDB, so clearing one store doesn't lose the list
+const idb=(mode,fn)=>new Promise((res,rej)=>{try{const o=indexedDB.open('rx-tracker',1);o.onupgradeneeded=()=>o.result.createObjectStore('kv');o.onsuccess=()=>{const tx=o.result.transaction('kv',mode),st=tx.objectStore('kv'),r=fn(st);tx.oncomplete=()=>res(r&&r.result);tx.onerror=()=>rej(tx.error)};o.onerror=()=>rej(o.error)}catch(e){rej(e)}});
+const idbPut=v=>idb('readwrite',st=>st.put(v,'data')).catch(()=>{});
+const idbGet=()=>idb('readonly',st=>st.get('data')).catch(()=>null);
+const idbClear=()=>idb('readwrite',st=>st.delete('data')).catch(()=>{});
+let lastItems=JSON.stringify(S.rxs);
+function save(){
+  const now=JSON.stringify(S.rxs);
+  if(now!==lastItems){S.set.dirty=(S.set.dirty||0)+1;lastItems=now;try{navigator.storage?.persist?.()}catch(e){}}
+  const json=JSON.stringify(S);
+  try{localStorage.setItem(KEY,json);storeOK=true}catch(e){storeOK=false}
+  idbPut(json);
+  renderStore();renderNudge();
+}
+function renderNudge(){
+  const n=S.rxs.length,d=S.set.dirty||0,lb=S.set.lastBackup;
+  const show=n>0&&(!lb||d>=5);
+  $('nudge').hidden=!show;
+  if(show)$('nudgeMsg').textContent=lb?`${d} changes since your last backup on ${fmt(parse(lb))}. Save a copy in case this browser's data is cleared.`:`Your list lives only in this browser. Download a backup so it can't be lost.`;
+}
+
+const isSupp=r=>r.kind==='supp';
+const n2=x=>+(+x).toFixed(2);
+// only web links, https added if missing
+function cleanLink(v){v=String(v||'').trim();if(!v)return '';if(!/^https?:\/\//i.test(v))v='https://'+v;try{const u=new URL(v);return /^https?:$/.test(u.protocol)?u.href:''}catch(e){return ''}}
+const days=n=>n===1?'1 day':`${n} days`;
+function perDayOf(r){
+  if(!r.freq)return +r.perDay||0;
+  const d=+r.dose||0,n=Math.max(1,+r.n||1);
+  if(r.freq==='swap')return 1/n;
+  return r.freq==='day'?d:r.freq==='alt'?d/2:r.freq==='week'?d*Math.min(7,n)/7:r.freq==='every'?d/n:0;
+}
+function howOften(r){
+  const f=r.freq||(+r.perDay>0?'day':'prn'),d=n2(r.freq?r.dose:r.perDay),n=+r.n||1;
+  if(f==='prn')return 'as needed';
+  if(f==='swap')return `replaced every ${n} days`;
+  if(f==='day')return d===1?'once a day':d===2?'twice a day':`${d} a day`;
+  if(f==='alt')return `${d} every other day`;
+  if(f==='week')return `${d}, ${n} days a week`;
+  return `${d} every ${n} days`;
+}
+function calc(r){
+  const t=today(),last=parse(r.last),pd=perDayOf(r),supply=pd>0?Math.floor(r.qty/pd):null;
+  // a recent count (or leftovers stacked at refill) overrides the fill date as the starting point
+  const counted=r.count!=null&&r.countDate&&pd>0;
+  const base=counted?parse(r.countDate):last,first=counted?Math.floor(r.count/pd):supply;
+  const runOut=supply!=null&&base?add(base,first):null;
+  const exp=isSupp(r)?null:parse(r.expires);
+  const lead=+S.set.lead||0,rl=+S.set.renewLead||0;
+  const ev=[];
+  if(isSupp(r)){
+    // supplements: just one restock reminder before the current supply runs out
+    if(runOut)ev.push({type:'buy',date:add(runOut,-lead),out:runOut,k:0});
+  }else{
+    // refill events for each remaining refill, stopping at expiry
+    if(runOut){for(let k=0;k<Math.min(r.refills,12);k++){const out=add(runOut,supply*k);if(exp&&out>exp)break;ev.push({type:'refill',date:add(out,-lead),out,k})}}
+    // renewal: when refills will run out, or when the Rx expires, whichever first
+    let need=null;
+    if(runOut&&ev.length===r.refills)need=add(runOut,supply*r.refills);
+    if(exp&&(!need||exp<need))need=exp;
+    if(need)ev.push({type:'renew',date:add(need,-rl),out:need});
+  }
+  if(r.freq==='swap'&&last){const n=Math.max(1,+r.n||1);for(let k=1;k<=4;k++){const d=add(last,n*k);if(runOut&&d>runOut&&k>1)break;ev.push({type:'swap',date:d,out:d,k})}}
+  ev.sort((a,b)=>a.date-b.date);
+  const left=runOut?diff(runOut,t):null;
+  const nextEv=ev.find(e=>e.date>=add(t,-60))||null;
+  let status='ok';
+  if(nextEv){const d=diff(nextEv.date,t);status=d<0?'late':d<=7?'soon':'ok'}
+  if(left!=null&&left<0)status='late';
+  if(exp&&exp<t)status='late';
+  return{supply,first,runOut,left,exp,ev,nextEv,status,pd};
+}
+const label=r=>{if(!S.set.hideNames)return `${r.name}${r.strength?' '+r.strength:''}`;if(r.alias)return r.alias;const same=S.rxs.filter(x=>isSupp(x)===isSupp(r));return `${isSupp(r)?'Supplement':'Rx'} ${same.indexOf(r)+1}`};
+const word=e=>e.type==='refill'?'Refill':e.type==='renew'?'Renew':e.type==='swap'?'Replace':'Buy more';
+
+const openMemos=new Set();
+function card(r){
+  const t=today(),c=calc(r),s=isSupp(r);
+  const chip=c.status==='late'?['late',s?'Restock now':'Act now']:c.status==='soon'?['soon',s?'Running low':'Due soon']:c.runOut||c.exp?['ok','On track']:['na','As needed'];
+  const pct=c.supply&&c.left!=null?Math.max(0,Math.min(100,c.left/Math.max(c.supply,c.first||0)*100)):null;
+  const e=c.nextEv;
+  let act='No upcoming dates';
+  if(e)act=`${word(e)} <em>${esc(rel(diff(e.date,t)))}</em>`;
+  if(c.exp&&c.exp<t)act='Rx <em>expired</em>, renew it';
+  const sub=c.exp&&c.exp<t?`Expired ${esc(fmt(c.exp))}`:pct!=null?(c.left>0?`${days(c.left)} left · runs out ${esc(fmt(c.runOut))}`:`Ran out ${esc(fmt(c.runOut))}`):e?`By ${esc(fmt(e.date))}`:'Taken as needed';
+  const C=2*Math.PI*24,p=pct==null?0:pct,col=c.status==='late'?'var(--rose)':c.status==='soon'?'var(--peach)':'var(--lav)';
+  const ring=`<svg class="ring" width="58" height="58" viewBox="0 0 58 58" role="img" aria-label="${pct==null?'No daily supply tracked':Math.round(p)+'% of supply left'}"><circle cx="29" cy="29" r="24" fill="none" stroke="var(--line)" stroke-width="7"/>${pct!=null?`<circle cx="29" cy="29" r="24" fill="none" stroke="${col}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(C*p/100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 29 29)"/>`:`<circle cx="29" cy="29" r="5" fill="${col}"/>`}</svg>`;
+  const lastTxt=esc(r.last?fmt(parse(r.last)):'—');
+  const facts=s
+    ?`<div><dt>Per bottle</dt><dd>${esc(r.qty)}</dd></div><div><dt>Last bought</dt><dd>${lastTxt}</dd></div><div><dt>Lasts</dt><dd>${c.supply!=null?esc(c.supply)+' days':'—'}</dd></div>`
+    :`<div><dt>Refills left</dt><dd>${esc(r.refills)}</dd></div><div><dt>${r.freq==='swap'?'Put in':'Last filled'}</dt><dd>${lastTxt}</dd></div><div><dt>Rx expires</dt><dd>${esc(c.exp?fmt(c.exp):'—')}</dd></div>`;
+  return `<article class="rx" data-id="${esc(r.id)}">
+    <div class="top"><div><h3>${esc(r.name)}</h3><div class="str">${esc([r.strength,howOften(r)].filter(Boolean).join(', '))}</div></div><span class="chip ${chip[0]}">${chip[1]}</span></div>
+    <div class="sup">${ring}<div><div class="act${c.status==='late'?' late':''}">${act}</div><div class="small">${sub}</div></div></div>
+    <dl class="facts">${facts}</dl>
+    ${r.plink||(!s&&r.link)?`<div class="small links">${[r.plink?`<a href="${esc(r.plink)}" target="_blank" rel="noopener">${s?'Buy more':'Order a refill'}</a>`:'',!s&&r.link?`<a href="${esc(r.link)}" target="_blank" rel="noopener">Request a renewal</a>`:''].filter(Boolean).join('')}</div>`:''}
+    ${r.pharmacy||r.notes?`<div class="small">${esc([r.pharmacy,r.notes?(s?`Recommended by ${r.notes}`:`Prescribed by ${r.notes}`):''].filter(Boolean).join(' · '))}</div>`:''}
+    ${r.memo?`<details class="memo" data-id="${esc(r.id)}"${openMemos.has(r.id)?' open':''}><summary>Notes</summary><p>${esc(r.memo)}</p></details>`:''}
+    <div class="btns">${r.freq==='swap'?'<button type="button" class="pri" data-a="swap">Put in a new one</button><button type="button" data-a="fill">I refilled it</button>':`<button type="button" class="pri" data-a="fill">${s?'I bought more':'I refilled it'}</button>${c.pd>0?'<button type="button" data-a="count">Count left</button>':''}`}<button type="button" data-a="edit">Edit</button><button type="button" class="ghost" data-a="del">Delete</button></div>
+  </article>`;
+}
+
+function render(){
+  const t=today();
+  const f=S.set.filter;
+  // doctor menu from what's been entered
+  const docs=[...new Set(S.rxs.map(r=>r.notes).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  if(f.doc&&!docs.includes(f.doc))f.doc='';
+  $('fDoc').innerHTML='<option value="">All doctors</option>'+docs.map(d=>`<option value="${esc(d)}">${esc(d)}</option>`).join('');
+  $('fDoc').value=f.doc;$('fDoc').hidden=!docs.length;$('fKind').value=f.kind;
+  if($('q').value!==f.q&&document.activeElement!==$('q'))$('q').value=f.q;
+  const st=r=>{const x=calc(r).status;return x==='late'||x==='soon'?x:'ok'};
+  const q=f.q.trim().toLowerCase();
+  const base=S.rxs.filter(r=>(f.kind==='all'||(f.kind==='supp')===isSupp(r))&&(!f.doc||r.notes===f.doc)&&(!q||[r.name,r.strength,r.notes,r.pharmacy,r.alias,r.memo].join(' ').toLowerCase().includes(q)));
+  const cnt={all:base.length,late:0,soon:0,ok:0};base.forEach(r=>cnt[st(r)]++);
+  document.querySelectorAll('#stSeg button').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.st===f.st);b.querySelector('span').textContent=cnt[b.dataset.st]});
+  const shown=base.filter(r=>f.st==='all'||st(r)===f.st);
+  const active=f.q.trim()||f.st!=='all'||f.kind!=='all'||f.doc;$('clrF').hidden=!active;
+  const rx=shown.filter(r=>!isSupp(r)),sp=shown.filter(isSupp);
+  const none=`<div class="empty"><h3 style="font-size:24px">Nothing matches</h3><p>Try another search or clear the filters.</p></div>`;
+  let hRx=f.kind==='supp',hSp=f.kind==='rx';
+  // while filtering, drop a section with no matches (keep one to say nothing matches)
+  if(active&&!hRx&&!hSp){if(!rx.length&&sp.length)hRx=true;else if(!sp.length)hSp=true}
+  $('secRx').hidden=hRx;$('secSupp').hidden=hSp;
+  $('list').innerHTML=rx.length?rx.map(card).join(''):active&&S.rxs.some(r=>!isSupp(r))?none:'<div class="empty"><h3 style="font-size:24px">No prescriptions yet</h3><p>Add one from the label on the bottle.</p></div>';
+  $('slist').innerHTML=sp.length?sp.map(card).join(''):active&&S.rxs.some(isSupp)?none:'<div class="empty"><h3 style="font-size:24px">No supplements yet</h3><p>Add vitamins or anything else you buy yourself.</p></div>';
+
+  // next up + upcoming
+  const all=[];S.rxs.forEach(r=>{calc(r).ev.forEach(e=>all.push({r,e}))});
+  all.sort((a,b)=>a.e.date-b.e.date);
+  const fut=all.filter(x=>diff(x.e.date,t)>=-30);
+  const n=fut[0];
+  if(n){const d=diff(n.e.date,t);$('nextTitle').innerHTML=`${esc(word(n.e))} ${esc(n.r.name)} <span>${esc(rel(d))}</span>`;$('nextSub').textContent=n.e.type==='swap'?fmt(n.e.date):`${fmt(n.e.date)}, before ${n.e.type==='renew'?'':'it runs out '}${fmt(n.e.out)}`}
+  else{$('nextTitle').textContent='Nothing due';$('nextSub').textContent='Add a prescription or supplement to see its dates.'}
+  $('up').innerHTML=fut.slice(0,8).map(x=>`<li><span>${esc(word(x.e))} ${esc(x.r.name)}</span><b>${esc(fmt(x.e.date))}</b></li>`).join('')||'<li><span class="small">No dates yet</span></li>';
+}
+function renderStore(){const n=S.rxs.length;$('storeNote').textContent=storeOK?`${n} item${n===1?'':'s'} saved in this browser.`:'This browser is blocking storage here, so changes last only until you close the page. Download a backup to keep them.'}
+
+// filters
+const setF=(k,v)=>{S.set.filter[k]=v;save();render()};
+$('q').addEventListener('input',e=>setF('q',e.target.value));
+$('stSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setF('st',b.dataset.st)});
+$('fKind').addEventListener('change',e=>setF('kind',e.target.value));
+$('fDoc').addEventListener('change',e=>setF('doc',e.target.value));
+$('clrF').onclick=()=>{S.set.filter={q:'',st:'all',kind:'all',doc:''};$('q').value='';save();render()};
+
+// settings
+$('lead').value=S.set.lead;$('renewLead').value=S.set.renewLead;$('hideNames').checked=!!S.set.hideNames;
+for(const k of['lead','renewLead'])$(k).addEventListener('input',e=>{const v=parseInt(e.target.value,10);if(v>=0){S.set[k]=v;save();render()}});
+$('hideNames').addEventListener('change',e=>{S.set.hideNames=e.target.checked;save();render()});
+
+// form
+const F=['name','strength','qty','dose','freq','n','last','refills','expires','pharmacy','alias','notes'];
+function showN(){const f=$('f-freq').value,sw=f==='swap',s=$('f-kind').value==='supp';
+  $('l-n').hidden=!(f==='week'||f==='every'||sw);$('t-n').textContent=f==='week'?'Days a week':sw?'Replaced every how many days':'Every how many days';$('f-n').max=f==='week'?7:365;
+  $('l-dose').hidden=sw;if(sw)$('f-dose').value=1;
+  $('t-notes').textContent=s?'Recommended by (optional)':'Prescribing doctor (optional)';
+  $('t-last').textContent=sw?'Current one put in':s?'Last bought':'Last filled';
+  $('t-qty').textContent=sw?'How many per fill':s?'Quantity per bottle':'Quantity per fill'}
+function formRx(){return{freq:$('f-freq').value,dose:+$('f-dose').value,n:Math.max(1,parseInt($('f-n').value,10)||1)}}
+function openForm(r,kind){
+  kind=r?(r.kind||'rx'):kind;const s=kind==='supp';
+  $('dlgTitle').textContent=(r?'Edit ':'Add ')+(s?'supplement':'prescription');
+  $('f-id').value=r?r.id:'';$('f-kind').value=kind;
+  $('l-refills').hidden=s;$('l-expires').hidden=s;$('l-link').hidden=s;
+  $('t-pharmacy').textContent=s?'Where you buy it (optional)':'Pharmacy (optional)';
+  $('t-plink').textContent=s?'Store link (optional)':'Pharmacy link (optional)';$('f-plink').placeholder=s?'Where you reorder it':'Where you order refills';
+  $('t-last').textContent=s?'Last bought':'Last filled';
+  $('t-qty').textContent=s?'Quantity per bottle':'Quantity per fill';
+  const v=r||{name:'',strength:'',qty:s?60:30,freq:'day',dose:1,n:2,last:ymd(today()),refills:0,expires:'',pharmacy:'',alias:'',notes:''};
+  const fq=v.freq||(+v.perDay>0?'day':'prn');
+  $('f-freq').value=fq;$('f-dose').value=v.freq?v.dose:(+v.perDay>0?v.perDay:1);$('f-n').value=v.n||(fq==='week'?5:fq==='swap'?90:2);
+  $('f-name').value=v.name;$('f-strength').value=v.strength;$('f-qty').value=v.qty;$('f-last').value=v.last;$('f-refills').value=v.refills||0;$('f-expires').value=v.expires||'';$('f-pharmacy').value=v.pharmacy||'';$('f-alias').value=v.alias||'';$('f-link').value=v.link||'';$('f-plink').value=v.plink||'';$('f-memo').value=v.memo||'';$('f-notes').value=v.notes||'';
+  showN();showCalc();$('dlg').showModal();$('f-name').focus();
+}
+function showCalc(){const s=$('f-kind').value==='supp',q=+$('f-qty').value,p=perDayOf(formRx()),l=parse($('f-last').value);$('calc').textContent=q>0&&p>0&&l?`Lasts ${days(Math.floor(q/p))}, runs out ${fmt(add(l,Math.floor(q/p)))}.`:p===0?(s?'Taken as needed: no restock reminder.':'Taken as needed: tracked by refills and expiry date only.'):'Enter quantity, daily amount and date to see when it runs out.'}
+F.forEach(f=>$('f-'+f).addEventListener('input',showCalc));
+$('f-freq').addEventListener('change',()=>{if($('f-freq').value==='swap'&&!$('f-n').value||$('f-freq').value==='swap'&&+$('f-n').value<7)$('f-n').value=90;showN();showCalc()});
+$('addBtn').onclick=()=>openForm(null,'rx');
+$('addSupp').onclick=()=>openForm(null,'supp');
+$('cancelBtn').onclick=()=>$('dlg').close();
+$('frm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const s=$('f-kind').value==='supp';
+  const r={link:s?'':cleanLink($('f-link').value),plink:cleanLink($('f-plink').value),memo:$('f-memo').value.trim(),id:$('f-id').value||uid(),kind:s?'supp':'rx',name:$('f-name').value.trim(),strength:$('f-strength').value.trim(),qty:+$('f-qty').value,...formRx(),last:$('f-last').value,refills:s?0:Math.max(0,parseInt($('f-refills').value,10)||0),expires:s?'':$('f-expires').value,pharmacy:$('f-pharmacy').value.trim(),alias:$('f-alias').value.trim(),notes:$('f-notes').value.trim()};
+  if(!r.name||!(r.qty>0)||!r.last)return;
+  r.perDay=perDayOf(r);
+  const i=S.rxs.findIndex(x=>x.id===r.id);
+  // keep a recent count unless the fill date or quantity changed
+  const old=i>=0?S.rxs[i]:null;
+  if(old&&old.count!=null&&old.last===r.last&&old.qty===r.qty){r.count=old.count;r.countDate=old.countDate}
+  if(i>=0)S.rxs[i]=r;else S.rxs.push(r);
+  save();render();$('dlg').close();toast(i>=0?'Saved':'Added');
+});
+
+// card actions + undo
+let undo=null,tt;
+function toast(msg,u){undo=u||null;$('toastMsg').textContent=msg;$('toastUndo').hidden=!u;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,6000)}
+$('toastUndo').onclick=()=>{if(undo){S=undo;save();render();$('toast').hidden=true}};
+const snap=()=>JSON.parse(JSON.stringify(S));
+document.querySelector('main').addEventListener('toggle',e=>{const d=e.target;if(d.classList?.contains('memo')){d.open?openMemos.add(d.dataset.id):openMemos.delete(d.dataset.id)}},true);
+document.querySelector('main').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-a]');if(!b)return;
+  const id=b.closest('.rx').dataset.id,r=S.rxs.find(x=>x.id===id);if(!r)return;
+  const a=b.dataset.a,before=snap();
+  if(a==='edit')return openForm(r);
+  if(a==='del'){S.rxs=S.rxs.filter(x=>x!==r);save();render();toast(`Deleted ${r.name}`,before)}
+  if(a==='count')return openCount(r);
+  if(a==='swap'){r.last=ymd(today());delete r.count;delete r.countDate;save();render();toast(`New ${r.name} put in`,before);return}
+  if(a==='fill'){
+    // leftover days stack onto the new supply
+    const c=calc(r),t=today(),extra=c.runOut&&c.pd>0?Math.max(0,diff(c.runOut,t)):0;
+    if(r.freq!=='swap')r.last=ymd(t);if(!isSupp(r)&&r.refills>0)r.refills--;
+    if(extra>0){r.count=n2(r.qty+extra*c.pd);r.countDate=ymd(t)}else{delete r.count;delete r.countDate}
+    save();render();toast(`${r.name} marked ${isSupp(r)?'bought':'refilled'}`,before)}
+});
+
+// count what's left
+let cntR=null;
+function openCount(r){cntR=r;$('cntTitle').textContent=`How many ${r.name} left?`;const c=calc(r);$('f-count').value=c.left!=null&&c.pd>0?Math.max(0,Math.round(c.left*c.pd)):'';cntCalc();$('cntDlg').showModal();$('f-count').select()}
+function cntCalc(){if(!cntR)return;const v=+$('f-count').value,pd=perDayOf(cntR);$('cntCalc').textContent=$('f-count').value!==''&&pd>0?`That lasts ${days(Math.floor(v/pd))}, until ${fmt(add(today(),Math.floor(v/pd)))}.`:''}
+$('f-count').addEventListener('input',cntCalc);
+$('cntCancel').onclick=()=>$('cntDlg').close();
+$('cntFrm').addEventListener('submit',e=>{e.preventDefault();const v=+$('f-count').value;if(!cntR||!(v>=0)||$('f-count').value==='')return;const before=snap();cntR.count=v;cntR.countDate=ymd(today());save();render();$('cntDlg').close();toast(`${cntR.name} updated`,before)});
+
+// files
+let dl=null;
+(async()=>{try{dl=await window.claude?.use?.('downloads')}catch(e){dl=null}})();
+async function saveFile(name,text,type){
+  if(dl){try{await dl.save({filename:name,data:text});toast('Saved');return true}catch(err){if(err?.code==='declined')return false;}}
+  if(!window.claude){try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);return true}catch(e){}}
+  showText(text,name);return false;
+}
+function showText(text,name){$('txtTitle').textContent=name.endsWith('.ics')?'Calendar text':'Backup text';$('txtArea').value=text;$('txtBox').showModal()}
+$('txtCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('txtArea').value);toast('Copied')}catch(e){$('txtArea').select()}};
+
+function ics(){
+  const st=new Date(),stamp=`${st.getUTCFullYear()}${pad(st.getUTCMonth()+1)}${pad(st.getUTCDate())}T${pad(st.getUTCHours())}${pad(st.getUTCMinutes())}00Z`;
+  const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Rx tracker//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH'];
+  const t=today(),fold=s=>s.replace(/[\\;,]/g,m=>'\\'+m).replace(/\n/g,'\\n');
+  S.rxs.forEach(r=>calc(r).ev.forEach(e=>{
+    if(e.date<t)e.date=t;
+    const d=e.date,dn=add(d,1),D=x=>`${x.getFullYear()}${pad(x.getMonth()+1)}${pad(x.getDate())}`;
+    const name=label(r);
+    const sum=e.type==='refill'?`Refill: ${name}`:e.type==='renew'?`Renew Rx: ${name}`:e.type==='swap'?`Replace: ${name}`:`Buy more: ${name}`;
+    const order=r.plink?`\nOrder it here: ${r.plink}`:'';
+    const desc=e.type==='refill'?`Order refill before supply runs out (${fmt(e.out)}).${order}`:e.type==='renew'?`Ask ${r.notes||'your prescriber'} to renew before ${fmt(e.out)}.${r.link?`\nRequest it here: ${r.link}`:''}`:e.type==='swap'?'Time to put in a new one.':`Restock before it runs out (${fmt(e.out)}).${order}`;
+    L.push('BEGIN:VEVENT',`UID:${r.id}-${e.type}-${e.k??0}@rx-tracker`,`DTSTAMP:${stamp}`,`DTSTART;VALUE=DATE:${D(d)}`,`DTEND;VALUE=DATE:${D(dn)}`,`SUMMARY:${fold(sum)}`,`DESCRIPTION:${fold(desc)}`,...(e.type==='renew'&&r.link?[`URL:${r.link}`]:(e.type==='refill'||e.type==='buy')&&r.plink?[`URL:${r.plink}`]:[]),'TRANSP:TRANSPARENT','BEGIN:VALARM','ACTION:DISPLAY',`DESCRIPTION:${fold(sum)}`,'TRIGGER:PT9H','END:VALARM','END:VEVENT');
+  }));
+  L.push('END:VCALENDAR');
+  // fold long lines per the calendar format (75 octets)
+  return L.map(l=>{const o=[];while(l.length>73){o.push(l.slice(0,73));l=' '+l.slice(73)}o.push(l);return o.join('\r\n')}).join('\r\n');
+}
+$('icsBtn').onclick=()=>saveFile('rx-reminders.ics',ics(),'text/calendar');
+$('icsCopy').onclick=()=>showText(ics(),'rx-reminders.ics');
+async function backup(){const ok=await saveFile(`rx-backup-${ymd(today())}.json`,JSON.stringify({app:'rx-tracker',v:1,rxs:S.rxs,set:S.set},null,2),'application/json');if(ok){S.set.dirty=0;S.set.lastBackup=ymd(today());save();toast('Backup saved')}}
+$('expBtn').onclick=backup;$('hdrBackup').onclick=backup;$('nudgeBtn').onclick=backup;
+$('impFile').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{const d=JSON.parse(await f.text());if(!Array.isArray(d.rxs))throw 0;const before=snap();
+    S={rxs:d.rxs.map(r=>({id:String(r.id||uid()),kind:r.kind==='supp'?'supp':'rx',link:cleanLink(r.link),plink:cleanLink(r.plink),memo:String(r.memo||''),name:String(r.name||''),strength:String(r.strength||''),qty:+r.qty||0,perDay:+r.perDay||0,...(r.freq?{freq:String(r.freq),dose:+r.dose||0,n:+r.n||1}:{}),...(r.count!=null&&r.countDate?{count:+r.count,countDate:String(r.countDate)}:{}),last:String(r.last||''),refills:+r.refills||0,expires:String(r.expires||''),pharmacy:String(r.pharmacy||''),alias:String(r.alias||''),notes:String(r.notes||'')})),set:Object.assign({lead:7,renewLead:14,hideNames:true},d.set||{})};S.set.filter=Object.assign({q:'',st:'all',kind:'all',doc:''},S.set.filter||{});
+    save();render();toast(`Restored ${S.rxs.length} items`,before)}
+  catch(err){toast('That file isn\u2019t a backup from this tracker')}
+  e.target.value='';
+});
+$('wipeBtn').onclick=()=>{const before=snap();S={rxs:[],set:S.set};lastItems='[]';idbClear();try{localStorage.removeItem(KEY)}catch(e){}save();render();toast('Everything erased',before)};
+
+render();renderStore();renderNudge();
+// offline support where the page is hosted on its own (GitHub Pages)
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')&&!/claude/.test(location.hostname)){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+// if the main copy is missing but the second copy has items, bring them back
+idbGet().then(raw=>{try{const d=raw&&JSON.parse(raw);if(mainMissing&&d&&Array.isArray(d.rxs)&&d.rxs.length&&!S.rxs.length){const before=snap();S.rxs=d.rxs;S.set=Object.assign({},d.set||{},{filter:S.set.filter});S.set.filter=Object.assign({q:'',st:'all',kind:'all',doc:''},S.set.filter||{});lastItems=JSON.stringify(S.rxs);save();render();toast(`Recovered ${S.rxs.length} items from this browser's second copy`,before)}}catch(e){}});
+}
+</script>
+</body>
+</html>
