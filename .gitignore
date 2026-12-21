@@ -1,0 +1,4 @@
+# Never commit personal data. GitHub Pages sites are public.
+rx-backup-*.json
+*.ics
+.DS_Store
