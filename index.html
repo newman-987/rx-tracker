@@ -115,6 +115,16 @@ button.ghost{background:transparent;color:var(--mute)}button.ghost:hover{backgro
 .rx .btns button.ghost:hover{background:var(--line);color:var(--ink)}
 .empty{background:var(--card);border-radius:var(--r);padding:36px;text-align:center;color:var(--mute)}
 .empty h3{color:var(--ink);margin-bottom:6px}
+.off>summary{list-style:none;cursor:pointer;margin-bottom:18px}
+.off>summary::-webkit-details-marker{display:none}
+.off>summary h2::after{content:"";display:inline-block;width:10px;height:10px;margin-left:14px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:translateY(-5px) rotate(45deg);transition:transform .15s}
+.off[open]>summary h2::after{transform:translateY(0) rotate(-135deg)}
+.off>summary:hover h2{color:#fff}
+#offN{font-family:"DM Sans",system-ui,sans-serif;font-size:16px;color:var(--mute);vertical-align:middle;margin-left:6px}
+.rx.paused{background:transparent;border:1px dashed var(--line)}
+.rx.paused h3{color:var(--mute)}
+.chip.hold{background:transparent;border:1px solid var(--peach);color:var(--peach)}
+.chip.arch{background:transparent;border:1px solid var(--line);color:var(--mute)}
 </style>
 <main class="band">
   <div class="wrap">
@@ -138,6 +148,12 @@ button.ghost{background:transparent;color:var(--mute)}button.ghost:hover{backgro
     <section class="sec" id="secSupp" aria-labelledby="hSupp">
       <div class="bar"><div><h2 id="hSupp">Supplements</h2><p>Buy more before you run out. No prescription needed.</p></div><button class="pri" id="addSupp" type="button">Add supplement</button></div>
       <div class="list" id="slist"></div>
+    </section>
+    <section class="sec" id="secOff" aria-labelledby="hOff" hidden>
+      <details class="off" id="offBox">
+        <summary class="bar"><div><h2 id="hOff">On hold &amp; archived <span id="offN"></span></h2><p>Paused or stopped. No reminders, and they don't count toward what's due.</p></div></summary>
+        <div class="list" id="olist"></div>
+      </details>
     </section>
   </div>
 </main>
@@ -207,13 +223,14 @@ dialog h2{font-size:32px}
 .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 @media(max-width:480px){.g2{grid-template-columns:minmax(0,1fr)}}
 .calc{background:var(--deep);border-radius:var(--rs);padding:12px 14px;color:var(--peach)}
+.calc.err{color:var(--rose);outline:1px solid var(--rose)}
 .foot{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}
 #toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--lav);color:var(--onlav);border-radius:999px;padding:8px 20px;min-height:52px;display:flex;justify-content:center;gap:12px;align-items:center;max-width:calc(100vw - 24px);font-weight:500;line-height:1.2;text-align:center}
 #toast button{min-height:36px;margin-right:-12px;background:var(--bg);color:var(--ink);border:0}
 #txtBox textarea{min-height:200px;font-size:13px;font-family:ui-monospace,monospace}
 </style>
 <dialog id="dlg" aria-labelledby="dlgTitle">
-  <form id="frm" method="dialog">
+  <form id="frm" method="dialog" novalidate>
     <h2 id="dlgTitle">Add prescription</h2>
     <input type="hidden" id="f-id"><input type="hidden" id="f-kind">
     <div class="g2">
@@ -232,6 +249,7 @@ dialog h2{font-size:32px}
       <label for="f-plink"><span id="t-plink">Pharmacy link (optional)</span><input id="f-plink" type="text" inputmode="url" autocomplete="off" placeholder="Where you order refills"></label>
       <label for="f-alias">Calendar nickname (optional)<input id="f-alias" autocomplete="off" placeholder="e.g. Morning pill"></label>
       <label for="f-notes"><span id="t-notes">Prescribing doctor (optional)</span><input id="f-notes" autocomplete="off"></label>
+      <label for="f-status">Status<select id="f-status"><option value="active">Active</option><option value="hold">On hold</option><option value="archived">Archived</option></select></label>
       <label for="f-memo" style="grid-column:1/-1">Notes (optional)<textarea id="f-memo" rows="3" placeholder="Anything you want to remember. Only shows when you open the card."></textarea></label>
     </div>
     <div class="calc" id="calc" aria-live="polite"></div>
@@ -304,6 +322,19 @@ function renderNudge(){
 }
 
 const isSupp=r=>r.kind==='supp';
+const isOn=r=>!r.status||r.status==='active';
+// pausing freezes what's left; resuming starts counting down again from today
+function setStatus(r,to){
+  const from=r.status||'active';if(from===to)return;
+  const t=ymd(today());
+  if(from==='active'){
+    const c=calc(r);
+    if(c.pd>0&&c.runOut&&r.freq!=='swap'){r.count=Math.max(0,n2(c.left*c.pd));r.countDate=t}
+    r.pausedOn=t;
+  }
+  if(to==='active'){if(r.count!=null&&r.freq!=='swap')r.countDate=t;delete r.pausedOn}
+  r.status=to;
+}
 const n2=x=>+(+x).toFixed(2);
 // only web links, https added if missing
 function cleanLink(v){v=String(v||'').trim();if(!v)return '';if(!/^https?:\/\//i.test(v))v='https://'+v;try{const u=new URL(v);return /^https?:$/.test(u.protocol)?u.href:''}catch(e){return ''}}
@@ -359,7 +390,20 @@ const label=r=>{if(!S.set.hideNames)return `${r.name}${r.strength?' '+r.strength
 const word=e=>e.type==='refill'?'Refill':e.type==='renew'?'Renew':e.type==='swap'?'Replace':'Buy more';
 
 const openMemos=new Set();
+function offCard(r){
+  const s=isSupp(r),h=r.status==='hold';
+  const since=r.pausedOn?`${h?'On hold':'Archived'} since ${esc(fmt(parse(r.pausedOn)))}`:(h?'On hold':'Archived');
+  const left=r.count!=null&&r.freq!=='swap'?` · ${esc(n2(r.count))} left`:'';
+  return `<article class="rx paused" data-id="${esc(r.id)}">
+    <div class="top"><div><h3>${esc(r.name)}</h3><div class="str">${esc([r.strength,howOften(r)].filter(Boolean).join(', '))}</div></div><span class="chip ${h?'hold':'arch'}">${h?'On hold':'Archived'}</span></div>
+    <div class="small">${since}${left}</div>
+    ${r.pharmacy||r.notes?`<div class="small">${esc([r.pharmacy,r.notes?(s?`Recommended by ${r.notes}`:`Prescribed by ${r.notes}`):''].filter(Boolean).join(' · '))}</div>`:''}
+    ${r.memo?`<details class="memo" data-id="${esc(r.id)}"${openMemos.has(r.id)?' open':''}><summary>Notes</summary><p>${esc(r.memo)}</p></details>`:''}
+    <div class="btns"><button type="button" class="pri" data-a="resume">Resume</button>${h?'<button type="button" data-a="archive">Archive</button>':'<button type="button" data-a="hold">Put on hold</button>'}<button type="button" data-a="edit">Edit</button><button type="button" class="ghost" data-a="del">Delete</button></div>
+  </article>`;
+}
 function card(r){
+  if(!isOn(r))return offCard(r);
   const t=today(),c=calc(r),s=isSupp(r);
   const chip=c.status==='late'?['late',s?'Restock now':'Act now']:c.status==='soon'?['soon',s?'Running low':'Due soon']:c.runOut||c.exp?['ok','On track']:['na','As needed'];
   const pct=c.supply&&c.left!=null?Math.max(0,Math.min(100,c.left/Math.max(c.supply,c.first||0)*100)):null;
@@ -381,7 +425,7 @@ function card(r){
     ${r.plink||(!s&&r.link)?`<div class="small links">${[r.plink?`<a href="${esc(r.plink)}" target="_blank" rel="noopener">${s?'Buy more':'Order a refill'}</a>`:'',!s&&r.link?`<a href="${esc(r.link)}" target="_blank" rel="noopener">Request a renewal</a>`:''].filter(Boolean).join('')}</div>`:''}
     ${r.pharmacy||r.notes?`<div class="small">${esc([r.pharmacy,r.notes?(s?`Recommended by ${r.notes}`:`Prescribed by ${r.notes}`):''].filter(Boolean).join(' · '))}</div>`:''}
     ${r.memo?`<details class="memo" data-id="${esc(r.id)}"${openMemos.has(r.id)?' open':''}><summary>Notes</summary><p>${esc(r.memo)}</p></details>`:''}
-    <div class="btns">${r.freq==='swap'?'<button type="button" class="pri" data-a="swap">Put in a new one</button><button type="button" data-a="fill">I refilled it</button>':`<button type="button" class="pri" data-a="fill">${s?'I bought more':'I refilled it'}</button>${c.pd>0?'<button type="button" data-a="count">Count left</button>':''}`}<button type="button" data-a="edit">Edit</button><button type="button" class="ghost" data-a="del">Delete</button></div>
+    <div class="btns">${r.freq==='swap'?'<button type="button" class="pri" data-a="swap">Put in a new one</button><button type="button" data-a="fill">I refilled it</button>':`<button type="button" class="pri" data-a="fill">${s?'I bought more':'I refilled it'}</button>${c.pd>0?'<button type="button" data-a="count">Count left</button>':''}`}<button type="button" data-a="edit">Edit</button><button type="button" class="ghost" data-a="hold">Pause</button><button type="button" class="ghost" data-a="del">Delete</button></div>
   </article>`;
 }
 
@@ -397,9 +441,10 @@ function render(){
   const st=r=>{const x=calc(r).status;return x==='late'||x==='soon'?x:'ok'};
   const q=f.q.trim().toLowerCase();
   const base=S.rxs.filter(r=>(f.kind==='all'||(f.kind==='supp')===isSupp(r))&&(!f.doc||r.notes===f.doc)&&(!q||[r.name,r.strength,r.notes,r.pharmacy,r.alias,r.memo].join(' ').toLowerCase().includes(q)));
-  const cnt={all:base.length,late:0,soon:0,ok:0};base.forEach(r=>cnt[st(r)]++);
+  const offs=base.filter(r=>!isOn(r));const onBase=base.filter(isOn);
+  const cnt={all:onBase.length,late:0,soon:0,ok:0};onBase.forEach(r=>cnt[st(r)]++);
   document.querySelectorAll('#stSeg button').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.st===f.st);b.querySelector('span').textContent=cnt[b.dataset.st]});
-  const shown=base.filter(r=>f.st==='all'||st(r)===f.st);
+  const shown=onBase.filter(r=>f.st==='all'||st(r)===f.st);
   const active=f.q.trim()||f.st!=='all'||f.kind!=='all'||f.doc;$('clrF').hidden=!active;
   const rx=shown.filter(r=>!isSupp(r)),sp=shown.filter(isSupp);
   const none=`<div class="empty"><h3 style="font-size:24px">Nothing matches</h3><p>Try another search or clear the filters.</p></div>`;
@@ -407,11 +452,14 @@ function render(){
   // while filtering, drop a section with no matches (keep one to say nothing matches)
   if(active&&!hRx&&!hSp){if(!rx.length&&sp.length)hRx=true;else if(!sp.length)hSp=true}
   $('secRx').hidden=hRx;$('secSupp').hidden=hSp;
-  $('list').innerHTML=rx.length?rx.map(card).join(''):active&&S.rxs.some(r=>!isSupp(r))?none:'<div class="empty"><h3 style="font-size:24px">No prescriptions yet</h3><p>Add one from the label on the bottle.</p></div>';
-  $('slist').innerHTML=sp.length?sp.map(card).join(''):active&&S.rxs.some(isSupp)?none:'<div class="empty"><h3 style="font-size:24px">No supplements yet</h3><p>Add vitamins or anything else you buy yourself.</p></div>';
+  const offShown=f.st==='all'?offs:[];
+  $('secOff').hidden=!offShown.length;$('offN').textContent=offShown.length;
+  $('olist').innerHTML=[...offShown.filter(r=>r.status==='hold'),...offShown.filter(r=>r.status!=='hold')].map(card).join('');
+  $('list').innerHTML=rx.length?rx.map(card).join(''):active&&S.rxs.some(r=>!isSupp(r)&&isOn(r))?none:'<div class="empty"><h3 style="font-size:24px">No prescriptions yet</h3><p>Add one from the label on the bottle.</p></div>';
+  $('slist').innerHTML=sp.length?sp.map(card).join(''):active&&S.rxs.some(r=>isSupp(r)&&isOn(r))?none:'<div class="empty"><h3 style="font-size:24px">No supplements yet</h3><p>Add vitamins or anything else you buy yourself.</p></div>';
 
   // next up + upcoming
-  const all=[];S.rxs.forEach(r=>{calc(r).ev.forEach(e=>all.push({r,e}))});
+  const all=[];S.rxs.filter(isOn).forEach(r=>{calc(r).ev.forEach(e=>all.push({r,e}))});
   all.sort((a,b)=>a.e.date-b.e.date);
   const fut=all.filter(x=>diff(x.e.date,t)>=-30);
   const n=fut[0];
@@ -455,8 +503,8 @@ function openForm(r,kind){
   const v=r||{name:'',strength:'',qty:s?60:30,freq:'day',dose:1,n:2,last:ymd(today()),refills:0,expires:'',pharmacy:'',alias:'',notes:''};
   const fq=v.freq||(+v.perDay>0?'day':'prn');
   $('f-freq').value=fq;$('f-dose').value=v.freq?v.dose:(+v.perDay>0?v.perDay:1);$('f-times').value=v.times||1;$('f-n').value=v.n||(fq==='week'?5:fq==='swap'?90:2);
-  $('f-name').value=v.name;$('f-strength').value=v.strength;$('f-qty').value=v.qty;$('f-last').value=v.last;$('f-refills').value=v.refills||0;$('f-expires').value=v.expires||'';$('f-pharmacy').value=v.pharmacy||'';$('f-alias').value=v.alias||'';$('f-link').value=v.link||'';$('f-plink').value=v.plink||'';$('f-memo').value=v.memo||'';$('f-notes').value=v.notes||'';
-  showN();showCalc();$('dlg').showModal();$('f-name').focus();
+  $('f-name').value=v.name;$('f-strength').value=v.strength;$('f-qty').value=v.qty;$('f-last').value=v.last;$('f-refills').value=v.refills||0;$('f-expires').value=v.expires||'';$('f-pharmacy').value=v.pharmacy||'';$('f-alias').value=v.alias||'';$('f-link').value=v.link||'';$('f-plink').value=v.plink||'';$('f-memo').value=v.memo||'';$('f-status').value=v.status||'active';$('f-notes').value=v.notes||'';
+  $('calc').classList.remove('err');showN();showCalc();$('dlg').showModal();$('f-name').focus();
 }
 function showCalc(){const s=$('f-kind').value==='supp',q=+$('f-qty').value,p=perDayOf(formRx()),l=parse($('f-last').value);$('calc').textContent=q>0&&p>0&&l?`Lasts ${days(Math.floor(q/p))}, runs out ${fmt(add(l,Math.floor(q/p)))}.`:p===0?(s?'Taken as needed: no restock reminder.':'Taken as needed: tracked by refills and expiry date only.'):'Enter quantity, daily amount and date to see when it runs out.'}
 F.forEach(f=>$('f-'+f).addEventListener('input',showCalc));
@@ -464,19 +512,34 @@ $('f-freq').addEventListener('change',()=>{if($('f-freq').value==='swap'&&!$('f-
 $('addBtn').onclick=()=>openForm(null,'rx');
 $('addSupp').onclick=()=>openForm(null,'supp');
 $('cancelBtn').onclick=()=>$('dlg').close();
+// say what's wrong instead of silently not saving; hidden fields never block
+function formErr(msg,el){$('calc').textContent=msg;$('calc').classList.add('err');if(el)el.focus()}
+$('frm').addEventListener('input',()=>$('calc').classList.remove('err'));
 $('frm').addEventListener('submit',e=>{
   e.preventDefault();
+  try{saveForm()}catch(err){formErr(`Couldn't save: ${err&&err.message||err}. Tell Claude this message so it can be fixed.`)}
+});
+function saveForm(){
+  const bad=[...$('frm').querySelectorAll('input:not([type=hidden]),select,textarea')].find(el=>el.offsetParent!==null&&!el.checkValidity());
+  if(bad){const lab=bad.closest('label');const name=lab?lab.firstChild.textContent.trim()||lab.textContent.trim():'a field';return formErr(`Check \u201c${name}\u201d: ${bad.validationMessage||'this value isn\u2019t valid'}`,bad)}
+  if(!$('f-name').value.trim())return formErr('Add a name.',$('f-name'));
+  if(!(+$('f-qty').value>0))return formErr('Quantity needs to be more than 0.',$('f-qty'));
+  if(!$('f-last').value)return formErr(`Add the ${$('t-last').textContent.toLowerCase()} date.`,$('f-last'));
   const s=$('f-kind').value==='supp';
   const r={link:s?'':cleanLink($('f-link').value),plink:cleanLink($('f-plink').value),memo:$('f-memo').value.trim(),id:$('f-id').value||uid(),kind:s?'supp':'rx',name:$('f-name').value.trim(),strength:$('f-strength').value.trim(),qty:+$('f-qty').value,...formRx(),last:$('f-last').value,refills:s?0:Math.max(0,parseInt($('f-refills').value,10)||0),expires:s?'':$('f-expires').value,pharmacy:$('f-pharmacy').value.trim(),alias:$('f-alias').value.trim(),notes:$('f-notes').value.trim()};
-  if(!r.name||!(r.qty>0)||!r.last)return;
   r.perDay=perDayOf(r);
   const i=S.rxs.findIndex(x=>x.id===r.id);
   // keep a recent count unless the fill date or quantity changed
   const old=i>=0?S.rxs[i]:null;
   if(old&&old.count!=null&&old.last===r.last&&old.qty===r.qty){r.count=old.count;r.countDate=old.countDate}
+  // status: keep pause details, and freeze or restart the count when it changes
+  const want=$('f-status').value;
+  if(old){r.status=old.status||'active';if(old.pausedOn)r.pausedOn=old.pausedOn}
+  setStatus(r,want);
+  if(r.status==='active')delete r.status;
   if(i>=0)S.rxs[i]=r;else S.rxs.push(r);
   save();render();$('dlg').close();toast(i>=0?'Saved':'Added');
-});
+}
 
 // card actions + undo
 let undo=null,tt;
@@ -491,6 +554,7 @@ document.querySelector('main').addEventListener('click',e=>{
   if(a==='edit')return openForm(r);
   if(a==='del'){S.rxs=S.rxs.filter(x=>x!==r);save();render();toast(`Deleted ${r.name}`,before)}
   if(a==='count')return openCount(r);
+  if(a==='hold'||a==='archive'||a==='resume'){const to=a==='hold'?'hold':a==='archive'?'archived':'active';setStatus(r,to);save();render();toast(to==='active'?`${r.name} resumed`:`${r.name} ${to==='hold'?'on hold':'archived'}`,before);return}
   if(a==='swap'){r.last=ymd(today());delete r.count;delete r.countDate;save();render();toast(`New ${r.name} put in`,before);return}
   if(a==='fill'){
     // leftover days stack onto the new supply
@@ -523,7 +587,7 @@ function ics(){
   const st=new Date(),stamp=`${st.getUTCFullYear()}${pad(st.getUTCMonth()+1)}${pad(st.getUTCDate())}T${pad(st.getUTCHours())}${pad(st.getUTCMinutes())}00Z`;
   const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Rx tracker//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH'];
   const t=today(),fold=s=>s.replace(/[\\;,]/g,m=>'\\'+m).replace(/\n/g,'\\n');
-  S.rxs.forEach(r=>calc(r).ev.forEach(e=>{
+  S.rxs.filter(isOn).forEach(r=>calc(r).ev.forEach(e=>{
     if(e.date<t)e.date=t;
     const d=e.date,dn=add(d,1),D=x=>`${x.getFullYear()}${pad(x.getMonth()+1)}${pad(x.getDate())}`;
     const name=label(r);
@@ -543,7 +607,7 @@ $('expBtn').onclick=backup;$('hdrBackup').onclick=backup;$('nudgeBtn').onclick=b
 $('impFile').addEventListener('change',async e=>{
   const f=e.target.files[0];if(!f)return;
   try{const d=JSON.parse(await f.text());if(!Array.isArray(d.rxs))throw 0;const before=snap();
-    S={rxs:d.rxs.map(r=>({id:String(r.id||uid()),kind:r.kind==='supp'?'supp':'rx',link:cleanLink(r.link),plink:cleanLink(r.plink),memo:String(r.memo||''),name:String(r.name||''),strength:String(r.strength||''),qty:+r.qty||0,perDay:+r.perDay||0,...(r.freq?{freq:String(r.freq),dose:+r.dose||0,times:Math.max(1,+r.times||1),n:+r.n||1}:{}),...(r.count!=null&&r.countDate?{count:+r.count,countDate:String(r.countDate)}:{}),last:String(r.last||''),refills:+r.refills||0,expires:String(r.expires||''),pharmacy:String(r.pharmacy||''),alias:String(r.alias||''),notes:String(r.notes||'')})),set:Object.assign({lead:7,renewLead:14,hideNames:true},d.set||{})};S.set.filter=Object.assign({q:'',st:'all',kind:'all',doc:''},S.set.filter||{});
+    S={rxs:d.rxs.map(r=>({id:String(r.id||uid()),kind:r.kind==='supp'?'supp':'rx',link:cleanLink(r.link),plink:cleanLink(r.plink),memo:String(r.memo||''),...(r.status==='hold'||r.status==='archived'?{status:r.status,...(r.pausedOn?{pausedOn:String(r.pausedOn)}:{})}:{}),name:String(r.name||''),strength:String(r.strength||''),qty:+r.qty||0,perDay:+r.perDay||0,...(r.freq?{freq:String(r.freq),dose:+r.dose||0,times:Math.max(1,+r.times||1),n:+r.n||1}:{}),...(r.count!=null&&r.countDate?{count:+r.count,countDate:String(r.countDate)}:{}),last:String(r.last||''),refills:+r.refills||0,expires:String(r.expires||''),pharmacy:String(r.pharmacy||''),alias:String(r.alias||''),notes:String(r.notes||'')})),set:Object.assign({lead:7,renewLead:14,hideNames:true},d.set||{})};S.set.filter=Object.assign({q:'',st:'all',kind:'all',doc:''},S.set.filter||{});
     save();render();toast(`Restored ${S.rxs.length} items`,before)}
   catch(err){toast('That file isn\u2019t a backup from this tracker')}
   e.target.value='';
