@@ -220,7 +220,8 @@ dialog h2{font-size:32px}
       <label for="f-name">Name<input id="f-name" required autocomplete="off" placeholder="As on the label"></label>
       <label for="f-strength">Strength<input id="f-strength" autocomplete="off" placeholder="e.g. 10 mg"></label>
       <label for="f-qty"><span id="t-qty">Quantity per fill</span><input id="f-qty" type="number" min="1" step="any" inputmode="decimal" required></label>
-      <label for="f-dose" id="l-dose">How many each time<input id="f-dose" type="number" min="0" step="any" inputmode="decimal" required><span class="small">2 if twice a day</span></label>
+      <label for="f-dose" id="l-dose">How many each time<input id="f-dose" type="number" min="0" step="any" inputmode="decimal" required></label>
+      <label for="f-times" id="l-times">Times a day<input id="f-times" type="number" min="1" max="12" step="1" inputmode="numeric"></label>
       <label for="f-freq">How often<select id="f-freq"><option value="day">Every day</option><option value="alt">Every other day</option><option value="week">Some days a week</option><option value="every">Every few days</option><option value="swap">A device replaced every so many days</option><option value="prn">Only as needed</option></select></label>
       <label for="f-n" id="l-n" hidden><span id="t-n">Days a week</span><input id="f-n" type="number" min="1" max="365" step="1" inputmode="numeric"></label>
       <label for="f-last"><span id="t-last">Last filled</span><input id="f-last" type="date" required></label>
@@ -309,7 +310,7 @@ function cleanLink(v){v=String(v||'').trim();if(!v)return '';if(!/^https?:\/\//i
 const days=n=>n===1?'1 day':`${n} days`;
 function perDayOf(r){
   if(!r.freq)return +r.perDay||0;
-  const d=+r.dose||0,n=Math.max(1,+r.n||1);
+  const d=(+r.dose||0)*Math.max(1,+r.times||1),n=Math.max(1,+r.n||1);
   if(r.freq==='swap')return 1/n;
   return r.freq==='day'?d:r.freq==='alt'?d/2:r.freq==='week'?d*Math.min(7,n)/7:r.freq==='every'?d/n:0;
 }
@@ -317,10 +318,11 @@ function howOften(r){
   const f=r.freq||(+r.perDay>0?'day':'prn'),d=n2(r.freq?r.dose:r.perDay),n=+r.n||1;
   if(f==='prn')return 'as needed';
   if(f==='swap')return `replaced every ${n} days`;
-  if(f==='day')return d===1?'once a day':d===2?'twice a day':`${d} a day`;
-  if(f==='alt')return `${d} every other day`;
-  if(f==='week')return `${d}, ${n} days a week`;
-  return `${d} every ${n} days`;
+  const t=Math.max(1,+r.times||1),tw=t===1?'once':t===2?'twice':`${t} times`,each=t>1?`${d} at a time, ${tw} a day`:'';
+  if(f==='day')return t===1?(d===1?'once a day':`${d} a day`):(d===1?`${tw} a day`:each);
+  if(f==='alt')return `${t>1?each:d}, every other day`;
+  if(f==='week')return `${t>1?each:d}, ${n} days a week`;
+  return `${t>1?each:d}, every ${n} days`;
 }
 function calc(r){
   const t=today(),last=parse(r.last),pd=perDayOf(r),supply=pd>0?Math.floor(r.qty/pd):null;
@@ -433,14 +435,14 @@ for(const k of['lead','renewLead'])$(k).addEventListener('input',e=>{const v=par
 $('hideNames').addEventListener('change',e=>{S.set.hideNames=e.target.checked;save();render()});
 
 // form
-const F=['name','strength','qty','dose','freq','n','last','refills','expires','pharmacy','alias','notes'];
+const F=['name','strength','qty','dose','times','freq','n','last','refills','expires','pharmacy','alias','notes'];
 function showN(){const f=$('f-freq').value,sw=f==='swap',s=$('f-kind').value==='supp';
   $('l-n').hidden=!(f==='week'||f==='every'||sw);$('t-n').textContent=f==='week'?'Days a week':sw?'Replaced every how many days':'Every how many days';$('f-n').max=f==='week'?7:365;
-  $('l-dose').hidden=sw;if(sw)$('f-dose').value=1;
+  $('l-dose').hidden=sw;$('l-times').hidden=sw||f==='prn';if(sw)$('f-dose').value=1;
   $('t-notes').textContent=s?'Recommended by (optional)':'Prescribing doctor (optional)';
   $('t-last').textContent=sw?'Current one put in':s?'Last bought':'Last filled';
   $('t-qty').textContent=sw?'How many per fill':s?'Quantity per bottle':'Quantity per fill'}
-function formRx(){return{freq:$('f-freq').value,dose:+$('f-dose').value,n:Math.max(1,parseInt($('f-n').value,10)||1)}}
+function formRx(){return{freq:$('f-freq').value,dose:+$('f-dose').value,times:Math.max(1,parseInt($('f-times').value,10)||1),n:Math.max(1,parseInt($('f-n').value,10)||1)}}
 function openForm(r,kind){
   kind=r?(r.kind||'rx'):kind;const s=kind==='supp';
   $('dlgTitle').textContent=(r?'Edit ':'Add ')+(s?'supplement':'prescription');
@@ -452,7 +454,7 @@ function openForm(r,kind){
   $('t-qty').textContent=s?'Quantity per bottle':'Quantity per fill';
   const v=r||{name:'',strength:'',qty:s?60:30,freq:'day',dose:1,n:2,last:ymd(today()),refills:0,expires:'',pharmacy:'',alias:'',notes:''};
   const fq=v.freq||(+v.perDay>0?'day':'prn');
-  $('f-freq').value=fq;$('f-dose').value=v.freq?v.dose:(+v.perDay>0?v.perDay:1);$('f-n').value=v.n||(fq==='week'?5:fq==='swap'?90:2);
+  $('f-freq').value=fq;$('f-dose').value=v.freq?v.dose:(+v.perDay>0?v.perDay:1);$('f-times').value=v.times||1;$('f-n').value=v.n||(fq==='week'?5:fq==='swap'?90:2);
   $('f-name').value=v.name;$('f-strength').value=v.strength;$('f-qty').value=v.qty;$('f-last').value=v.last;$('f-refills').value=v.refills||0;$('f-expires').value=v.expires||'';$('f-pharmacy').value=v.pharmacy||'';$('f-alias').value=v.alias||'';$('f-link').value=v.link||'';$('f-plink').value=v.plink||'';$('f-memo').value=v.memo||'';$('f-notes').value=v.notes||'';
   showN();showCalc();$('dlg').showModal();$('f-name').focus();
 }
@@ -541,7 +543,7 @@ $('expBtn').onclick=backup;$('hdrBackup').onclick=backup;$('nudgeBtn').onclick=b
 $('impFile').addEventListener('change',async e=>{
   const f=e.target.files[0];if(!f)return;
   try{const d=JSON.parse(await f.text());if(!Array.isArray(d.rxs))throw 0;const before=snap();
-    S={rxs:d.rxs.map(r=>({id:String(r.id||uid()),kind:r.kind==='supp'?'supp':'rx',link:cleanLink(r.link),plink:cleanLink(r.plink),memo:String(r.memo||''),name:String(r.name||''),strength:String(r.strength||''),qty:+r.qty||0,perDay:+r.perDay||0,...(r.freq?{freq:String(r.freq),dose:+r.dose||0,n:+r.n||1}:{}),...(r.count!=null&&r.countDate?{count:+r.count,countDate:String(r.countDate)}:{}),last:String(r.last||''),refills:+r.refills||0,expires:String(r.expires||''),pharmacy:String(r.pharmacy||''),alias:String(r.alias||''),notes:String(r.notes||'')})),set:Object.assign({lead:7,renewLead:14,hideNames:true},d.set||{})};S.set.filter=Object.assign({q:'',st:'all',kind:'all',doc:''},S.set.filter||{});
+    S={rxs:d.rxs.map(r=>({id:String(r.id||uid()),kind:r.kind==='supp'?'supp':'rx',link:cleanLink(r.link),plink:cleanLink(r.plink),memo:String(r.memo||''),name:String(r.name||''),strength:String(r.strength||''),qty:+r.qty||0,perDay:+r.perDay||0,...(r.freq?{freq:String(r.freq),dose:+r.dose||0,times:Math.max(1,+r.times||1),n:+r.n||1}:{}),...(r.count!=null&&r.countDate?{count:+r.count,countDate:String(r.countDate)}:{}),last:String(r.last||''),refills:+r.refills||0,expires:String(r.expires||''),pharmacy:String(r.pharmacy||''),alias:String(r.alias||''),notes:String(r.notes||'')})),set:Object.assign({lead:7,renewLead:14,hideNames:true},d.set||{})};S.set.filter=Object.assign({q:'',st:'all',kind:'all',doc:''},S.set.filter||{});
     save();render();toast(`Restored ${S.rxs.length} items`,before)}
   catch(err){toast('That file isn\u2019t a backup from this tracker')}
   e.target.value='';
