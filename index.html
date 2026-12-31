@@ -93,8 +93,8 @@ button.ghost{background:transparent;color:var(--mute)}button.ghost:hover{backgro
 .bar p{margin:4px 0 0;color:var(--mute);font-size:15px}
 .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:18px}
 .rx{background:var(--card);border-radius:var(--r);display:flex;flex-direction:column;padding:20px 20px 18px;gap:16px}
-.rx .top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px 12px}
-.rx .top>div{flex:1 1 min-content}
+.rx .top{display:flex;justify-content:space-between;gap:12px}
+.rx .top>div{flex:1}
 .rx h3{font-size:30px;overflow-wrap:break-word}
 .rx .str{color:var(--mute);margin-top:4px}
 .chip{flex:none;align-self:start;font-weight:500;font-size:13px;border-radius:999px;padding:4px 12px;background:var(--line);color:var(--mute)}
@@ -670,7 +670,12 @@ function render(){
   else{$('nextTitle').textContent='Nothing due';$('nextSub').textContent='Add a prescription or supplement to see its dates.'}
   if(typeof renderDir==='function'&&$('dirDoc'))try{renderDir()}catch(e){}
   $('up').innerHTML=fut.slice(0,8).map(x=>`<li><span>${esc(word(x.e,x.r))} ${esc(x.r.name)}</span><b>${esc(fmt(x.e.date))}</b></li>`).join('')||'<li><span class="small">No dates yet</span></li>';
+  fitNames();
 }
+// the status tag stays top right; a name too long to sit beside it gets smaller instead
+function fitNames(){document.querySelectorAll('.rx h3').forEach(h=>{h.style.cssText='overflow-wrap:normal';const w=h.clientWidth,k=h.scrollWidth;h.style.cssText=w&&k>w?`font-size:${Math.max(18,Math.floor(30*w/k*2)/2-.5)}px`:''})}
+{const ro=new ResizeObserver(fitNames);for(const i of['list','slist','olist'])ro.observe($(i))}
+document.fonts?.addEventListener?.('loadingdone',fitNames);
 function renderStore(){const n=S.rxs.length;$('storeNote').textContent=storeOK?`${n} item${n===1?'':'s'} saved in this browser.`:'This browser is blocking storage here, so changes last only until you close the page. Download a backup to keep them.'}
 
 // filters
