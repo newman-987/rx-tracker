@@ -1,6 +1,6 @@
 // Offline support. Only the app's own files and its fonts are cached.
 // Your prescription data is never sent here: it stays in the browser's storage.
-const CACHE = 'rx-tracker-v14';
+const CACHE = 'rx-tracker-v15';
 const FILES = ['./', './index.html', './autosave.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', e => {

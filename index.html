@@ -93,8 +93,9 @@ button.ghost{background:transparent;color:var(--mute)}button.ghost:hover{backgro
 .bar p{margin:4px 0 0;color:var(--mute);font-size:15px}
 .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:18px}
 .rx{background:var(--card);border-radius:var(--r);display:flex;flex-direction:column;padding:20px 20px 18px;gap:16px}
-.rx .top{display:flex;justify-content:space-between;gap:12px}
-.rx h3{font-size:30px}
+.rx .top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px 12px}
+.rx .top>div{flex:1 1 min-content}
+.rx h3{font-size:30px;overflow-wrap:break-word}
 .rx .str{color:var(--mute);margin-top:4px}
 .chip{flex:none;align-self:start;font-weight:500;font-size:13px;border-radius:999px;padding:4px 12px;background:var(--line);color:var(--mute)}
 .chip.ok{color:var(--lav)}
@@ -106,7 +107,7 @@ button.ghost{background:transparent;color:var(--mute)}button.ghost:hover{backgro
 .sup{display:flex;gap:14px;align-items:center;background:var(--deep);border-radius:var(--rs);padding:12px 14px}
 .ring{flex:none}
 .sup .act{font-size:16px}
-.sup .small{margin-top:2px}
+.sup .small{margin-top:2px;text-wrap:balance}
 .act em{font-style:normal;color:var(--peach)}
 .act.late em{color:var(--rose)}
 .facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
