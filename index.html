@@ -95,7 +95,8 @@ button.ghost{background:transparent;color:var(--mute)}button.ghost:hover{backgro
 .rx{background:var(--card);border-radius:var(--r);display:flex;flex-direction:column;padding:20px 20px 18px;gap:16px}
 .rx .top{display:flex;justify-content:space-between;gap:12px}
 .rx .top>div{flex:1}
-.rx h3{font-size:30px;overflow-wrap:break-word}
+.rx h3{font-size:30px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rx h3.full{white-space:normal;overflow-wrap:break-word}
 .rx .str{color:var(--mute);margin-top:4px}
 .chip{flex:none;align-self:start;font-weight:500;font-size:13px;border-radius:999px;padding:4px 12px;background:var(--line);color:var(--mute)}
 .chip.ok{color:var(--lav)}
@@ -573,7 +574,7 @@ function offCard(r){
   const since=r.pausedOn?`${h?'On hold':'Archived'} since ${esc(fmt(parse(r.pausedOn)))}`:(h?'On hold':'Archived');
   const left=r.count!=null&&r.freq!=='swap'?` · ${esc(n2(r.count))} left`:'';
   return `<article class="rx paused" data-id="${esc(r.id)}">
-    <div class="top"><div><h3>${esc(r.name)}</h3><div class="str">${esc([r.strength,howOften(r)].filter(Boolean).join(', '))}</div></div><span class="chip ${h?'hold':'arch'}">${h?'On hold':'Archived'}</span></div>
+    <div class="top"><div><h3 title="${esc(r.name)}">${esc(r.name)}</h3><div class="str">${esc([r.strength,howOften(r)].filter(Boolean).join(', '))}</div></div><span class="chip ${h?'hold':'arch'}">${h?'On hold':'Archived'}</span></div>
     <div class="small">${since}${left}</div>
     ${r.pharmacy||r.notes?`<div class="small">${esc([r.pharmacy,r.notes?(s?`Recommended by ${r.notes}`:`Prescribed by ${r.notes}`):''].filter(Boolean).join(' · '))}</div>`:''}
     ${r.memo?`<details class="memo" data-id="${esc(r.id)}"${openMemos.has(r.id)?' open':''}><summary>Notes</summary><p>${esc(r.memo)}</p></details>`:''}
@@ -621,7 +622,7 @@ function card(r){
     ?`<div><dt>Per bottle</dt><dd>${esc(r.qty)}</dd></div><div><dt>Last bought</dt><dd>${lastTxt}</dd></div>${cntFact(r,c)}`
     :`<div><dt>${r.newRx?'Prescription':'Refills left'}</dt><dd>${r.newRx?(+r.refills>0?'Ready to fill':'New each fill'):esc(r.refills)}</dd></div><div><dt>${r.freq==='swap'?'Put in':'Last filled'}</dt><dd>${lastTxt}</dd></div>${r.freq==='swap'?`<div><dt>Rx expires</dt><dd>${esc(c.exp?fmt(c.exp):'—')}</dd></div>`:cntFact(r,c)}`;
   return `<article class="rx" data-id="${esc(r.id)}">
-    <div class="top"><div><h3>${esc(r.name)}</h3><div class="str">${esc([r.strength,howOften(eff(r))].filter(Boolean).join(', '))}</div>${nx?`<div class="small next-step">${esc(nx)}</div>`:''}</div><span class="chip ${chip[0]}">${chip[1]}</span></div>
+    <div class="top"><div><h3 title="${esc(r.name)}">${esc(r.name)}</h3><div class="str">${esc([r.strength,howOften(eff(r))].filter(Boolean).join(', '))}</div>${nx?`<div class="small next-step">${esc(nx)}</div>`:''}</div><span class="chip ${chip[0]}">${chip[1]}</span></div>
     <div class="sup">${ring}<div><div class="act${c.status==='late'?' late':''}">${act}</div><div class="small">${sub}</div></div></div>
     <dl class="facts">${facts}</dl>
     ${phLink(r)||(!s&&docLink(r))?`<div class="small links">${[phLink(r)?`<a href="${esc(phLink(r))}" target="_blank" rel="noopener">${s?'Buy more':'Order a refill'}</a>`:'',!s&&docLink(r)?`<a href="${esc(docLink(r))}" target="_blank" rel="noopener">${r.newRx?'Request a new prescription':'Request a renewal'}</a>`:''].filter(Boolean).join('')}</div>`:''}
@@ -670,12 +671,7 @@ function render(){
   else{$('nextTitle').textContent='Nothing due';$('nextSub').textContent='Add a prescription or supplement to see its dates.'}
   if(typeof renderDir==='function'&&$('dirDoc'))try{renderDir()}catch(e){}
   $('up').innerHTML=fut.slice(0,8).map(x=>`<li><span>${esc(word(x.e,x.r))} ${esc(x.r.name)}</span><b>${esc(fmt(x.e.date))}</b></li>`).join('')||'<li><span class="small">No dates yet</span></li>';
-  fitNames();
 }
-// the status tag stays top right; a name too long to sit beside it gets smaller instead
-function fitNames(){document.querySelectorAll('.rx h3').forEach(h=>{h.style.cssText='overflow-wrap:normal';const w=h.clientWidth,k=h.scrollWidth;h.style.cssText=w&&k>w?`font-size:${Math.max(18,Math.floor(30*w/k*2)/2-.5)}px`:''})}
-{const ro=new ResizeObserver(fitNames);for(const i of['list','slist','olist'])ro.observe($(i))}
-document.fonts?.addEventListener?.('loadingdone',fitNames);
 function renderStore(){const n=S.rxs.length;$('storeNote').textContent=storeOK?`${n} item${n===1?'':'s'} saved in this browser.`:'This browser is blocking storage here, so changes last only until you close the page. Download a backup to keep them.'}
 
 // filters
@@ -783,6 +779,8 @@ document.querySelector('main').addEventListener('toggle',e=>{const d=e.target;if
 document.addEventListener('click',e=>{document.querySelectorAll('details.more[open]').forEach(d=>{if(!d.contains(e.target))d.removeAttribute('open')})});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('details.more[open]').forEach(d=>{d.removeAttribute('open');d.querySelector('summary').focus()})});
 document.querySelector('main').addEventListener('click',e=>{
+  // a cut-off name opens in full when tapped
+  if(e.target.matches('.rx h3'))e.target.classList.toggle('full');
   const b=e.target.closest('button[data-a]');if(!b)return;
   b.closest('details.more')?.removeAttribute('open');
   const id=b.closest('.rx').dataset.id,r=S.rxs.find(x=>x.id===id);if(!r)return;
